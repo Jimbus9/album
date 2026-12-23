@@ -2,18 +2,18 @@ import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nos
 import { copyEvent, isHex64, isStoredEvent, type StoredEvent } from "./schema";
 
 /**
- * Grimoire card format v1. Framework-free so it can be lifted into its own package later.
+ * Album card format v1, described in docs/card-format.md. Framework-free so it can be lifted into its own package later.
  *
  * A card is two issuer-signed events: a definition (what the card is) and an award (who it was given to).
  * Signing and verification are Schnorr signatures from nostr-tools. No cryptography is invented here,
- * and nothing in this file touches the network. Event kinds are provisional and never published in v1.
+ * and nothing in this file touches the network. Album never publishes these events.
  *
  * A valid signature proves who issued a card. It does not prove real-world attainment.
  */
-export const CARD_FORMAT = "grimoire-card";
-export const REVOCATION_FORMAT = "grimoire-revocations";
-export const PROOF_FORMAT = "grimoire-holder-proof";
-export const BUNDLE_FORMAT = "grimoire-card-bundle";
+export const CARD_FORMAT = "album-card";
+export const REVOCATION_FORMAT = "album-revocations";
+export const PROOF_FORMAT = "album-holder-proof";
+export const BUNDLE_FORMAT = "album-card-bundle";
 export const MAX_BUNDLE_FILE = 8_000_000;
 export const DEFINITION_KIND = 30110;
 export const AWARD_KIND = 8110;
@@ -81,16 +81,16 @@ function bytesToHex(bytes: Uint8Array): string {
 function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
-/** Rejects control characters and bidirectional overrides, which can be used to disguise text. */
+/** Whole emoji, including the joined, flag and keycap ones that need invisible characters to work. */
+const EMOJI =
+  /[0-9#*]\uFE0F?\u20E3|\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*/gu;
+/** Control, line-breaking, direction-changing and invisible characters, and broken halves of characters. */
+const DISGUISE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}]/u;
+/** Rejects characters that can make text look like something it isn't. Emoji are fine. */
 function isCleanText(x: unknown, max: number, multiline = false): x is string {
   if (typeof x !== "string" || x.length < 1 || x.length > max || x.trim().length < 1) return false;
-  for (const char of x) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code === 10 && multiline) continue;
-    if (code < 32 || code === 127) return false;
-    if ((code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) return false;
-  }
-  return true;
+  const text = multiline ? x.replace(/\n/g, " ") : x;
+  return !DISGUISE.test(text.replace(EMOJI, "*"));
 }
 function parseJson(raw: string): unknown {
   try {
@@ -167,11 +167,14 @@ export function createDefinition(secretKey: string, slug: string, definition: Ca
   if (!isCleanText(slug, 64) || !readDefinition(content)) throw new Error("Invalid card definition.");
   return sign(secretKey, DEFINITION_KIND, [["d", slug]], content, createdAt);
 }
+/** Catches one key on both sides. It can't catch an issuer who awards to a second key of their own: docs/card-format.md says not to. */
+const SELF_ISSUED = "A credential can't be given by an issuer to its own key.";
 /** Issuer side: signs an award of `definition` to one holder key. */
 export function issueAward(secretKey: string, definition: StoredEvent, holder: string, claims: AwardClaims, createdAt: number): StoredEvent {
   const content = JSON.stringify({ v: 1, ...claims });
   if (!isHex64(holder) || !readClaims(content) || definition.pubkey !== publicKeyOf(secretKey))
     throw new Error("Invalid card award.");
+  if (holder === definition.pubkey && readDefinition(definition.content)?.category === "credential") throw new Error(SELF_ISSUED);
   return sign(secretKey, AWARD_KIND, [["p", holder], ["def", definition.id]], content, createdAt);
 }
 export function packCard(definition: StoredEvent, award: StoredEvent): string {
@@ -181,7 +184,7 @@ export function packCard(definition: StoredEvent, award: StoredEvent): string {
 /** Fully checks a definition and award pair: shape, both signatures, same issuer, and the award's link to the definition. */
 export function readCard(definition: unknown, award: unknown): CardReadResult {
   if (!isStoredEvent(definition) || !isStoredEvent(award)) return { ok: false, reason: "The card is malformed or too large." };
-  if (definition.kind !== DEFINITION_KIND || award.kind !== AWARD_KIND) return { ok: false, reason: "This is not a Grimoire card." };
+  if (definition.kind !== DEFINITION_KIND || award.kind !== AWARD_KIND) return { ok: false, reason: "This is not an Album card." };
   if (!signatureValid(definition) || !signatureValid(award)) return { ok: false, reason: "The signature does not match. This card has been altered or forged." };
   if (definition.pubkey !== award.pubkey) return { ok: false, reason: "The award was not signed by the issuer of the card it names." };
   if (tagValue(award, "def") !== definition.id) return { ok: false, reason: "The award points at a different card definition." };
@@ -192,6 +195,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
   const fields = readDefinition(definition.content);
   const claims = readClaims(award.content);
   if (!fields || !claims) return { ok: false, reason: "The card's details are invalid or contain disguised text." };
+  if (fields.category === "credential" && holder === award.pubkey) return { ok: false, reason: SELF_ISSUED };
   return {
     ok: true,
     card: {
@@ -211,7 +215,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
 export function readCardFile(raw: string): CardReadResult {
   if (raw.length > MAX_FILE) return { ok: false, reason: "The card file is too large." };
   const x = parseJson(raw);
-  if (!isRecord(x) || x.format !== CARD_FORMAT || x.version !== 1) return { ok: false, reason: "This is not a Grimoire card file." };
+  if (!isRecord(x) || x.format !== CARD_FORMAT || x.version !== 1) return { ok: false, reason: "This is not an Album card file." };
   return readCard(x.definition, x.award);
 }
 

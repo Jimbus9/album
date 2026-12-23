@@ -13,6 +13,7 @@ const {
   readCardFile,
   verifyHolderProof,
 } = require("../.test-build/engine/protocol.js");
+const { finalizeEvent } = require("nostr-tools");
 const { emptyHolder, parseHolder } = require("../.test-build/engine/schema.js");
 const {
   acceptCard,
@@ -101,7 +102,7 @@ test("malicious or oversized metadata is rejected", () => {
   assert.throws(() => fixture({ category: "legendary" }));
   assert.throws(() => fixture({}, { claim: "" }));
   assert.equal(readCardFile("not json").ok, false);
-  assert.equal(readCardFile(JSON.stringify({ format: "grimoire-card", version: 2 })).ok, false);
+  assert.equal(readCardFile(JSON.stringify({ format: "album-card", version: 2 })).ok, false);
   assert.equal(readCardFile(" ".repeat(70_000)).ok, false);
   const f = fixture();
   const extraTags = JSON.parse(f.file);
@@ -356,5 +357,34 @@ test("a card bundle carries every held card to another holder, and forged entrie
   forged.cards.push({ nonsense: true });
   const mixed = importFile(holderWith(f.holder), JSON.stringify(forged), NOW);
   assert.deepEqual([mixed.quarantined, mixed.rejected], [1, 2]);
-  assert.equal(importFile(emptyHolder, JSON.stringify({ format: "grimoire-card-bundle", version: 1, cards: "x" }), NOW).kind, "rejected");
+  assert.equal(importFile(emptyHolder, JSON.stringify({ format: "album-card-bundle", version: 1, cards: "x" }), NOW).kind, "rejected");
+});
+
+test("text can't hide invisible characters, and ordinary writing and emoji still work", () => {
+  for (const code of [0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x061c, 0x2060, 0x2028, 0x2029, 0xfeff, 0xfe0f, 0x85, 0xad, 0x3164, 0xe0041, 0xd800]) {
+    const text = "Kop" + String.fromCodePoint(code) + "Fund";
+    assert.throws(() => fixture({ issuerName: text }), "U+" + code.toString(16));
+    assert.throws(() => fixture({}, { claim: text }), "U+" + code.toString(16));
+  }
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+  const england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+  for (const title of ["José’s café", "Първа карта", "第一张卡", "بطاقة أولى", "Heart \u2764\uFE0F", "Wave \u{1F44B}\u{1F3FD}", "One 1\uFE0F\u20E3", family, england])
+    assert.equal(readCardFile(fixture({ title }).file).ok, true, title);
+  assert.equal(readCardFile(fixture({ description: "Two\nlines" }).file).ok, true);
+});
+
+test("a credential can't be given by an issuer to its own key, but a collectible can", () => {
+  const self = generateKey();
+  const credential = createDefinition(self.secretKey, "self", baseDefinition, NOW_S);
+  assert.throws(() => issueAward(self.secretKey, credential, self.publicKey, { claim: "Mine." }, NOW_S), /own key/);
+  // Signed by hand, without Album's issuing code: refused when read, too.
+  const award = finalizeEvent(
+    { kind: 8110, created_at: NOW_S, tags: [["p", self.publicKey], ["def", credential.id]], content: JSON.stringify({ v: 1, claim: "Mine." }) },
+    Uint8Array.from(Buffer.from(self.secretKey, "hex")),
+  );
+  const read = readCardFile(packCard(credential, award));
+  assert.equal(read.ok, false);
+  assert.match(read.reason, /own key/);
+  const collectible = createDefinition(self.secretKey, "self", { ...baseDefinition, category: "collectible" }, NOW_S);
+  assert.equal(readCardFile(packCard(collectible, issueAward(self.secretKey, collectible, self.publicKey, { claim: "Mine." }, NOW_S))).ok, true);
 });

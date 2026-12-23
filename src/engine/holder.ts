@@ -120,7 +120,7 @@ export function importFile(state: HolderState, raw: string, nowIso: string, buil
   const type = detectFile(raw);
   if (type === "revocations") return importRevocations(state, raw, nowIso);
   if (type === "bundle") return importBundle(state, raw, nowIso, builtIns);
-  if (type !== "card") return { kind: "rejected", state, reason: "This is not a Grimoire card file." };
+  if (type !== "card") return { kind: "rejected", state, reason: "This is not an Album card file." };
   const result = readCardFile(raw);
   if (!result.ok) return { kind: "rejected", state, reason: result.reason };
   const card = result.card;
@@ -166,7 +166,7 @@ function importBundle(state: HolderState, raw: string, nowIso: string, builtIns:
   return { kind: "bundle", state: next, ...tally };
 }
 /**
- * Every card you hold, as one file any compatible holder can import. Cards stay verifiable without Grimoire.
+ * Every card you hold, as one file any compatible holder can import. Cards stay verifiable without Album.
  * Receiving keys are not included: they travel only inside your encrypted vault backup.
  */
 export function exportBundle(state: HolderState): string {

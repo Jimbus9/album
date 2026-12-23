@@ -2,7 +2,7 @@
 
 A plain wallet for signed cards. Cards stay on your phone; Album talks to no server.
 
-Cards are issuer-signed Nostr-format events. The card engine in `src/engine/` is copied unchanged from Grimoire OS (`src/card-holder/core/`, branch `feature/card-holder-v1`) and imports nothing from Grimoire.
+Cards are issuer-signed Nostr-format events. The format is written down in [docs/card-format.md](docs/card-format.md). The card engine in `src/engine/` began in Grimoire OS; this copy is now the original.
 
 ## What works
 
@@ -27,7 +27,6 @@ Cards are issuer-signed Nostr-format events. The card engine in `src/engine/` is
 - Fingerprint unlock is tested with Chrome's virtual authenticator, not yet on a real phone.
 - Empty slots for cards not yet earned need a public catalogue from the issuer. Not built.
 - Showing or hiding who issued a card isn't in the engine yet.
-- Some engine messages still say "Grimoire card", because the engine is unchanged.
 
 ## Run
 
