@@ -1,7 +1,7 @@
 import { accountFromSeedWords, generateSeedWords, validateWords } from "nostr-tools/nip06";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { emptyHolder, parseHolder, type HolderState } from "./engine/schema";
-import { readCardFile } from "./engine/protocol";
+import { BUNDLE_FORMAT, CARD_FORMAT, readCardFile } from "./engine/protocol";
 import type { StoredEvent } from "./engine/schema";
 import { addKey } from "./engine/holder";
 
@@ -196,9 +196,9 @@ export function recoverKeysFor(vault: Vault, raw: string, nowIso: string): Vault
   try {
     const x = JSON.parse(raw);
     const pairs: { definition: StoredEvent; award: StoredEvent }[] =
-      x?.format === "grimoire-card" ? [x] : x?.format === "grimoire-card-bundle" && Array.isArray(x.cards) ? x.cards.slice(0, 2000) : [];
+      x?.format === CARD_FORMAT ? [x] : x?.format === BUNDLE_FORMAT && Array.isArray(x.cards) ? x.cards.slice(0, 2000) : [];
     for (const pair of pairs) {
-      const read = readCardFile(JSON.stringify({ format: "grimoire-card", version: 1, definition: pair.definition, award: pair.award }));
+      const read = readCardFile(JSON.stringify({ format: CARD_FORMAT, version: 1, definition: pair.definition, award: pair.award }));
       if (read.ok) holders.push({ publicKey: read.card.holder, label: read.card.definition.issuerName });
     }
   } catch {

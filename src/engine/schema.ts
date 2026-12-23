@@ -9,10 +9,14 @@ export type TrustedIssuer = { pubkey:string; label:string; addedAt:string };
 export type CardSet = { id:string; name:string; cardIds:string[] };
 /** Result of checking an issuer's signed revocation list. Only ids held here are kept, so a long list cannot bloat the vault. */
 export type RevocationCheck = { issuer:string; listId:string; listCreatedAt:number; importedAt:string; revoked:string[] };
+/** A held card found in its issuer's log. `count` is how many of that card the log lists. `block` is what its date stamp says. */
+export type ListedCard = { id:string; listedAt:number; count:number; block?:number };
+/** Result of checking an issuer's issuing log. Only cards held here are kept. `headId` lets a later log that changes the past be refused. */
+export type IssuanceCheck = { issuer:string; headId:string; headCreatedAt:number; importedAt:string; cards:ListedCard[] };
 /** Permission for one app to see, through the plug, whether you hold cards with these definition slugs. */
 export type PlugGrant = { app:string; slugs:string[]; grantedAt:string };
-export type HolderState = { version:1; cards:HeldCard[]; keys:HolderKey[]; trusted:TrustedIssuer[]; sets:CardSet[]; revocations:RevocationCheck[]; grants:PlugGrant[] };
-export const emptyHolder:HolderState = {version:1,cards:[],keys:[],trusted:[],sets:[],revocations:[],grants:[]};
+export type HolderState = { version:1; cards:HeldCard[]; keys:HolderKey[]; trusted:TrustedIssuer[]; sets:CardSet[]; revocations:RevocationCheck[]; issuance:IssuanceCheck[]; grants:PlugGrant[] };
+export const emptyHolder:HolderState = {version:1,cards:[],keys:[],trusted:[],sets:[],revocations:[],issuance:[],grants:[]};
 /**
  * Structural validation for everything the card holder stores.
  * The holder's import path uses the same event check, so anything it accepts can always be saved and reopened.
@@ -88,12 +92,15 @@ export function parseHolder(x: unknown): HolderState {
   const { cards, keys, trusted, sets, revocations } = x;
   // Plug grants were added after the first holder build, so their absence is valid.
   const grants = x.grants === undefined ? [] : x.grants;
+  // So were issuing logs.
+  const issuance = x.issuance === undefined ? [] : x.issuance;
   if (
     !Array.isArray(cards) || cards.length > HOLDER_LIMITS.cards ||
     !Array.isArray(keys) || keys.length > HOLDER_LIMITS.keys ||
     !Array.isArray(trusted) || trusted.length > HOLDER_LIMITS.trusted ||
     !Array.isArray(sets) || sets.length > HOLDER_LIMITS.sets ||
     !Array.isArray(revocations) || revocations.length > HOLDER_LIMITS.checks ||
+    !Array.isArray(issuance) || issuance.length > HOLDER_LIMITS.checks ||
     !Array.isArray(grants) || grants.length > HOLDER_LIMITS.grants
   )
     throw new Error(FAIL);
@@ -169,6 +176,31 @@ export function parseHolder(x: unknown): HolderState {
     };
   });
 
+  const logged = new Set<string>();
+  const outIssuance: IssuanceCheck[] = issuance.map((check: unknown) => {
+    if (
+      !isRecord(check) || !isHex64(check.issuer) || logged.has(check.issuer) || !isHex64(check.headId) ||
+      !isTimestamp(check.headCreatedAt) || !isDate(check.importedAt) ||
+      !Array.isArray(check.cards) || check.cards.length > HOLDER_LIMITS.cards
+    )
+      throw new Error(FAIL);
+    logged.add(check.issuer);
+    return {
+      issuer: check.issuer,
+      headId: check.headId,
+      headCreatedAt: check.headCreatedAt,
+      importedAt: check.importedAt,
+      cards: check.cards.map((card: unknown) => {
+        if (
+          !isRecord(card) || !isHex64(card.id) || !isTimestamp(card.listedAt) || !isTimestamp(card.count) ||
+          (card.block !== undefined && !isTimestamp(card.block))
+        )
+          throw new Error(FAIL);
+        return { id: card.id, listedAt: card.listedAt, count: card.count, ...(card.block !== undefined ? { block: card.block } : {}) };
+      }),
+    };
+  });
+
   const apps = new Set<string>();
   const outGrants: PlugGrant[] = grants.map((grant: unknown) => {
     if (
@@ -181,5 +213,5 @@ export function parseHolder(x: unknown): HolderState {
     return { app: grant.app, slugs: [...(grant.slugs as string[])], grantedAt: grant.grantedAt };
   });
 
-  return { version: 1, cards: outCards, keys: outKeys, trusted: outTrusted, sets: outSets, revocations: outChecks, grants: outGrants };
+  return { version: 1, cards: outCards, keys: outKeys, trusted: outTrusted, sets: outSets, revocations: outChecks, issuance: outIssuance, grants: outGrants };
 }

@@ -18,6 +18,8 @@ export type PlugCard = {
   issuerTier: IssuerTier;
   /** Your label for a trusted issuer, otherwise the name the issuer gives itself. */
   issuerLabel: string;
+  /** The issuer gave this card to its own key: the person is vouching for themselves. */
+  selfCertified: boolean;
   status: "active" | "revoked" | "expired" | "unknown";
   awardedAt: number;
 };
@@ -73,6 +75,7 @@ export function readThroughPlug(
       ...(view.card.definition.stage !== undefined ? { stage: view.card.definition.stage } : {}),
       issuerTier: view.checks.issuerTier,
       issuerLabel: view.checks.issuerLabel,
+      selfCertified: view.card.selfCertified,
       status: view.checks.status,
       awardedAt: view.card.awardedAt,
     });

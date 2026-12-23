@@ -1,19 +1,20 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools";
+import { ISSUANCE_FORMAT } from "./issuance";
 import { copyEvent, isHex64, isStoredEvent, type StoredEvent } from "./schema";
 
 /**
- * Grimoire card format v1. Framework-free so it can be lifted into its own package later.
+ * Album card format v1, described in docs/card-format.md. Framework-free so it can be lifted into its own package later.
  *
  * A card is two issuer-signed events: a definition (what the card is) and an award (who it was given to).
  * Signing and verification are Schnorr signatures from nostr-tools. No cryptography is invented here,
- * and nothing in this file touches the network. Event kinds are provisional and never published in v1.
+ * and nothing in this file touches the network. Album never publishes these events.
  *
  * A valid signature proves who issued a card. It does not prove real-world attainment.
  */
-export const CARD_FORMAT = "grimoire-card";
-export const REVOCATION_FORMAT = "grimoire-revocations";
-export const PROOF_FORMAT = "grimoire-holder-proof";
-export const BUNDLE_FORMAT = "grimoire-card-bundle";
+export const CARD_FORMAT = "album-card";
+export const REVOCATION_FORMAT = "album-revocations";
+export const PROOF_FORMAT = "album-holder-proof";
+export const BUNDLE_FORMAT = "album-card-bundle";
 export const MAX_BUNDLE_FILE = 8_000_000;
 export const DEFINITION_KIND = 30110;
 export const AWARD_KIND = 8110;
@@ -58,6 +59,11 @@ export type ParsedCard = {
   slug: string;
   issuer: string;
   holder: string;
+  /**
+   * The issuer gave this card to its own key. Allowed, but always say so wherever the card is shown.
+   * False doesn't rule it out: the same person could hold both keys.
+   */
+  selfCertified: boolean;
   definition: CardDefinition;
   claims: AwardClaims;
   awardedAt: number;
@@ -81,16 +87,16 @@ function bytesToHex(bytes: Uint8Array): string {
 function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
-/** Rejects control characters and bidirectional overrides, which can be used to disguise text. */
+/** Whole emoji, including the joined, flag and keycap ones that need invisible characters to work. */
+const EMOJI =
+  /[0-9#*]\uFE0F?\u20E3|\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*/gu;
+/** Control, line-breaking, direction-changing and invisible characters, and broken halves of characters. */
+const DISGUISE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}]/u;
+/** Rejects characters that can make text look like something it isn't. Emoji are fine. */
 function isCleanText(x: unknown, max: number, multiline = false): x is string {
   if (typeof x !== "string" || x.length < 1 || x.length > max || x.trim().length < 1) return false;
-  for (const char of x) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code === 10 && multiline) continue;
-    if (code < 32 || code === 127) return false;
-    if ((code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) return false;
-  }
-  return true;
+  const text = multiline ? x.replace(/\n/g, " ") : x;
+  return !DISGUISE.test(text.replace(EMOJI, "*"));
 }
 function parseJson(raw: string): unknown {
   try {
@@ -181,7 +187,7 @@ export function packCard(definition: StoredEvent, award: StoredEvent): string {
 /** Fully checks a definition and award pair: shape, both signatures, same issuer, and the award's link to the definition. */
 export function readCard(definition: unknown, award: unknown): CardReadResult {
   if (!isStoredEvent(definition) || !isStoredEvent(award)) return { ok: false, reason: "The card is malformed or too large." };
-  if (definition.kind !== DEFINITION_KIND || award.kind !== AWARD_KIND) return { ok: false, reason: "This is not a Grimoire card." };
+  if (definition.kind !== DEFINITION_KIND || award.kind !== AWARD_KIND) return { ok: false, reason: "This is not an Album card." };
   if (!signatureValid(definition) || !signatureValid(award)) return { ok: false, reason: "The signature does not match. This card has been altered or forged." };
   if (definition.pubkey !== award.pubkey) return { ok: false, reason: "The award was not signed by the issuer of the card it names." };
   if (tagValue(award, "def") !== definition.id) return { ok: false, reason: "The award points at a different card definition." };
@@ -200,6 +206,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
       slug,
       issuer: award.pubkey,
       holder,
+      selfCertified: holder === award.pubkey,
       definition: fields,
       claims,
       awardedAt: award.created_at,
@@ -211,7 +218,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
 export function readCardFile(raw: string): CardReadResult {
   if (raw.length > MAX_FILE) return { ok: false, reason: "The card file is too large." };
   const x = parseJson(raw);
-  if (!isRecord(x) || x.format !== CARD_FORMAT || x.version !== 1) return { ok: false, reason: "This is not a Grimoire card file." };
+  if (!isRecord(x) || x.format !== CARD_FORMAT || x.version !== 1) return { ok: false, reason: "This is not an Album card file." };
   return readCard(x.definition, x.award);
 }
 
@@ -270,10 +277,10 @@ export function verifyHolderProof(input: unknown, card: ParsedCard, challenge: s
   );
 }
 
-/** Tells a card file from a revocation list without trusting either. */
-export function detectFile(raw: string): "card" | "revocations" | "bundle" | "unknown" {
+/** Tells the kinds of file apart without trusting any. */
+export function detectFile(raw: string): "card" | "revocations" | "issuance" | "bundle" | "unknown" {
   if (raw.length > MAX_BUNDLE_FILE) return "unknown";
   const x = parseJson(raw);
   if (!isRecord(x)) return "unknown";
-  return x.format === CARD_FORMAT ? "card" : x.format === REVOCATION_FORMAT ? "revocations" : x.format === BUNDLE_FORMAT ? "bundle" : "unknown";
+  return x.format === CARD_FORMAT ? "card" : x.format === REVOCATION_FORMAT ? "revocations" : x.format === ISSUANCE_FORMAT ? "issuance" : x.format === BUNDLE_FORMAT ? "bundle" : "unknown";
 }

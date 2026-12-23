@@ -128,6 +128,7 @@ function CheckPage() {
                     <span className="mono" style={{ wordBreak: "break-all" }}>{npub(result.card.issuer)}</span>
                     <span className="small soft">which calls itself "{result.card.definition.issuerName}". Anyone can call themselves anything: the key is what counts.</span>
                   </div>
+                  {result.card.selfCertified && <div className="know" style={{ cursor: "default" }}>{Icon.info()}<span className="small"><strong>Self-certified.</strong> They signed this card themselves. Nobody else is vouching for it, so it's worth what you think of their word.</span></div>}
                   {result.issuerMatches === true && <div className="okbox">{Icon.tick()}<span>That's the issuer key you gave.</span></div>}
                   {result.issuerMatches === false && <div className="badbox">{Icon.cross()}<span><strong>Not the issuer key you gave.</strong> This card is real, but from a different issuer.</span></div>}
                   {result.issuerMatches === null && <div className="know" style={{ cursor: "default" }}>{Icon.info()}<span className="small">You didn't give an issuer key. Check this one against the key the issuer publishes.</span></div>}

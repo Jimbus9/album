@@ -41,6 +41,7 @@ export function CardFace({ view, big, onOpen }: { view: CardView; big?: boolean;
       </span>
       <span className="mark" aria-hidden="true">{initials(title)}</span>
       <span className="col" style={{ gap: 4 }}>
+        {card?.selfCertified && <span style={{ alignSelf: "flex-start", fontSize: big ? 13 : 11, fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "#fff", color: "#16181D" }}>Self-certified</span>}
         <span className="t">{title}</span>
         <span style={{ fontSize: big ? 15 : 12 }}>
           {view.checks.status === "revoked" ? "Withdrawn by the issuer" : view.checks.status === "expired" ? "Expired" : card?.claims.claim}
@@ -51,7 +52,7 @@ export function CardFace({ view, big, onOpen }: { view: CardView; big?: boolean;
   const style = { background: colour };
   if (onOpen)
     return (
-      <button type="button" className={"card" + (dim ? " revoked" : "")} style={style} onClick={onOpen} aria-label={title + ", " + collection}>
+      <button type="button" className={"card" + (dim ? " revoked" : "")} style={style} onClick={onOpen} aria-label={title + ", " + collection + (card?.selfCertified ? ", self-certified" : "")}>
         {inner}
       </button>
     );
