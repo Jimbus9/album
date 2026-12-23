@@ -59,8 +59,13 @@ Album remembers the last entry it saw and refuses a later log that doesn't inclu
 
 - Either signature doesn't match, the two events have different issuers, or the award names another definition.
 - Text with control, direction-changing or invisible characters, which can disguise a name. Emoji are fine.
-- **A credential whose issuer key and holder key are the same.** This can't catch an issuer who gives a card to a second key of their own. Issuers must not do that: a credential is signed by someone other than its holder.
 - A card file over 64,000 characters, or an event whose content is over 6,000.
+
+## Self-certified cards
+
+Anyone can issue, and that includes giving a card to yourself. When the issuer key and the holder key are the same, the card is **self-certified**. Anything that shows the card must say so plainly, and leave it to people to give it the trust the signer has earned.
+
+If you certify yourself, sign with the same key you give the card to, so that it shows. Album can't tell when one person uses two keys to look like two people. Only knowing whose key signed the card answers that.
 
 ## What a valid card doesn't prove
 

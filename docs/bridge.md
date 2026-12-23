@@ -16,6 +16,7 @@ An app gets, for each card it asked about that the person holds and allows it to
 | `stage` | The card's stage, if it has one. |
 | `issuerTier` | `trusted` (the person trusts this issuer), `unknown` (they let the card in but don't trust the issuer, or stopped trusting it), or `canonical` / `ai-assessed` (issuers built into the card engine; Album has none yet). |
 | `issuerLabel` | The person's name for the issuer. |
+| `selfCertified` | `true` if the issuer gave the card to its own key, so the person is vouching for themselves. Show it, or don't count the card, as suits your app. |
 | `status` | `active`, `revoked`, `expired` or `unknown` (not yet checked against the issuer's withdrawn list). |
 | `awardedAt` | When it was awarded, in seconds. |
 
@@ -73,7 +74,7 @@ Album sends the person to the return address with:
 where `<answer>` is JSON in base64url:
 
 ```json
-{ "v": 1, "state": "<the same state>", "ok": true, "cards": [ { "cardId": "…", "slug": "first-lock", "title": "First Lock", "issuerTier": "trusted", "issuerLabel": "The Kop Fund", "status": "active", "awardedAt": 1795000000 } ] }
+{ "v": 1, "state": "<the same state>", "ok": true, "cards": [ { "cardId": "…", "slug": "first-lock", "title": "First Lock", "issuerTier": "trusted", "issuerLabel": "The Kop Fund", "selfCertified": false, "status": "active", "awardedAt": 1795000000 } ] }
 ```
 
 or, if the person said no:

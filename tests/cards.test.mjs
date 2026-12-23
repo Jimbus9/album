@@ -13,7 +13,6 @@ const {
   readCardFile,
   verifyHolderProof,
 } = require("../.test-build/engine/protocol.js");
-const { finalizeEvent } = require("nostr-tools");
 const { emptyHolder, parseHolder } = require("../.test-build/engine/schema.js");
 const {
   acceptCard,
@@ -321,7 +320,7 @@ test("the plug refuses until granted, then reveals only the named cards it was g
   const answer = readThroughPlug(state, request, NOW_MS);
   assert.equal(answer.ok, true);
   assert.equal(answer.cards.length, 1);
-  assert.deepEqual(Object.keys(answer.cards[0]).sort(), ["awardedAt", "cardId", "issuerLabel", "issuerTier", "slug", "stage", "status", "title"]);
+  assert.deepEqual(Object.keys(answer.cards[0]).sort(), ["awardedAt", "cardId", "issuerLabel", "issuerTier", "selfCertified", "slug", "stage", "status", "title"]);
   assert.equal(answer.cards[0].slug, "synthetic");
   assert.equal(answer.cards[0].issuerTier, "trusted");
   assert.doesNotMatch(JSON.stringify(answer), new RegExp(f.holder.publicKey + "|" + f.holder.secretKey + "|Synthetic claim"));
@@ -375,18 +374,18 @@ test("text can't hide invisible characters, and ordinary writing and emoji still
   assert.equal(readCardFile(fixture({ description: "Two\nlines" }).file).ok, true);
 });
 
-test("a credential can't be given by an issuer to its own key, but a collectible can", () => {
+test("a self-certified card is accepted and says so everywhere it is reported", () => {
   const self = generateKey();
-  const credential = createDefinition(self.secretKey, "self", baseDefinition, NOW_S);
-  assert.throws(() => issueAward(self.secretKey, credential, self.publicKey, { claim: "Mine." }, NOW_S), /own key/);
-  // Signed by hand, without Album's issuing code: refused when read, too.
-  const award = finalizeEvent(
-    { kind: 8110, created_at: NOW_S, tags: [["p", self.publicKey], ["def", credential.id]], content: JSON.stringify({ v: 1, claim: "Mine." }) },
-    Uint8Array.from(Buffer.from(self.secretKey, "hex")),
-  );
-  const read = readCardFile(packCard(credential, award));
-  assert.equal(read.ok, false);
-  assert.match(read.reason, /own key/);
-  const collectible = createDefinition(self.secretKey, "self", { ...baseDefinition, category: "collectible" }, NOW_S);
-  assert.equal(readCardFile(packCard(collectible, issueAward(self.secretKey, collectible, self.publicKey, { claim: "Mine." }, NOW_S))).ok, true);
+  const definition = createDefinition(self.secretKey, "self", baseDefinition, NOW_S);
+  const award = issueAward(self.secretKey, definition, self.publicKey, { claim: "Mine." }, NOW_S);
+  const file = packCard(definition, award);
+  assert.equal(readCardFile(file).card.selfCertified, true);
+  const f = fixture();
+  assert.equal(readCardFile(f.file).card.selfCertified, false);
+
+  const request = { app: "Synthetic app", slugs: ["self", "synthetic"] };
+  let state = addKey(received(f), "Me", self, NOW);
+  state = acceptCard(importFile(state, file, NOW).state, award.id, NOW, "Me");
+  const answer = readThroughPlug(grantPlug(state, request, NOW), request, NOW_MS);
+  assert.deepEqual(answer.cards.map((card) => [card.slug, card.selfCertified]), [["synthetic", false], ["self", true]]);
 });

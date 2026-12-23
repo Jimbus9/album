@@ -16,6 +16,7 @@ The check passes only if the proof answers a challenge this checker gave out, fo
 ## What the checker must still do
 
 - **Check the issuer key.** A card can call its issuer anything; the key is what counts. Give the check page the issuer's published key and it says whether it matches. Without one, compare it yourself.
+- **Notice a self-certified card.** If the issuer's key is also the holder's, the page says so: nobody else is vouching for it.
 - **Withdrawn cards aren't checked yet.** The page doesn't look at the issuer's list of withdrawn cards.
 
 ## What the holder gives away

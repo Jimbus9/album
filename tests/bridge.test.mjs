@@ -50,7 +50,7 @@ test("nothing is answered until allowed; then only the asked-for cards from the 
   assert.ok(answer.ok);
   assert.deepEqual(answer.cards.map((c) => c.slug).sort(), ["founding-member", "member"]);
   assert.equal(answer.state, good.state);
-  for (const card of answer.cards) assert.deepEqual(Object.keys(card).sort(), ["awardedAt", "cardId", "issuerLabel", "issuerTier", "slug", "status", "title"]);
+  for (const card of answer.cards) assert.deepEqual(Object.keys(card).sort(), ["awardedAt", "cardId", "issuerLabel", "issuerTier", "selfCertified", "slug", "status", "title"]);
   // Same name, different place: a different app, not allowed.
   const elsewhere = b.parseAsk(ask({ ...good, return: "https://elsewhere.invalid/synthetic-app/" })).request;
   assert.equal(b.alreadyAllowed(allowed, elsewhere), false);

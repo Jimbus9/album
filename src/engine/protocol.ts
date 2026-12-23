@@ -59,6 +59,11 @@ export type ParsedCard = {
   slug: string;
   issuer: string;
   holder: string;
+  /**
+   * The issuer gave this card to its own key. Allowed, but always say so wherever the card is shown.
+   * False doesn't rule it out: the same person could hold both keys.
+   */
+  selfCertified: boolean;
   definition: CardDefinition;
   claims: AwardClaims;
   awardedAt: number;
@@ -168,14 +173,11 @@ export function createDefinition(secretKey: string, slug: string, definition: Ca
   if (!isCleanText(slug, 64) || !readDefinition(content)) throw new Error("Invalid card definition.");
   return sign(secretKey, DEFINITION_KIND, [["d", slug]], content, createdAt);
 }
-/** Catches one key on both sides. It can't catch an issuer who awards to a second key of their own: docs/card-format.md says not to. */
-const SELF_ISSUED = "A credential can't be given by an issuer to its own key.";
 /** Issuer side: signs an award of `definition` to one holder key. */
 export function issueAward(secretKey: string, definition: StoredEvent, holder: string, claims: AwardClaims, createdAt: number): StoredEvent {
   const content = JSON.stringify({ v: 1, ...claims });
   if (!isHex64(holder) || !readClaims(content) || definition.pubkey !== publicKeyOf(secretKey))
     throw new Error("Invalid card award.");
-  if (holder === definition.pubkey && readDefinition(definition.content)?.category === "credential") throw new Error(SELF_ISSUED);
   return sign(secretKey, AWARD_KIND, [["p", holder], ["def", definition.id]], content, createdAt);
 }
 export function packCard(definition: StoredEvent, award: StoredEvent): string {
@@ -196,7 +198,6 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
   const fields = readDefinition(definition.content);
   const claims = readClaims(award.content);
   if (!fields || !claims) return { ok: false, reason: "The card's details are invalid or contain disguised text." };
-  if (fields.category === "credential" && holder === award.pubkey) return { ok: false, reason: SELF_ISSUED };
   return {
     ok: true,
     card: {
@@ -205,6 +206,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
       slug,
       issuer: award.pubkey,
       holder,
+      selfCertified: holder === award.pubkey,
       definition: fields,
       claims,
       awardedAt: award.created_at,

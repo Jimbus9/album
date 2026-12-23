@@ -40,7 +40,7 @@ export function askAlbum({ app, slugs, issuers, returnTo = location.href.split("
  * Reads Album's answer from this page's address, if there is one, and removes it from the address.
  * Returns null when there is no answer, or when it isn't the answer to the request this tab sent.
  * The answer is { ok: true, cards: [...] } or { ok: false, reason: "declined" | "not-granted" | "invalid-request" }.
- * Each card: { cardId, slug, title, stage?, issuerTier, issuerLabel, status, awardedAt }.
+ * Each card: { cardId, slug, title, stage?, issuerTier, issuerLabel, selfCertified, status, awardedAt }.
  */
 export function readAlbumAnswer() {
   if (!location.hash.startsWith(ANSWER_MARK)) return null;
