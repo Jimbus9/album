@@ -25,6 +25,7 @@ Numbers in brackets are the most characters allowed. The handle can be up to 64.
 |---|---|
 | Card | `{ "format": "album-card", "version": 1, "definition": …, "award": … }` |
 | Several cards | `{ "format": "album-card-bundle", "version": 1, "cards": [{ "definition": …, "award": … }] }` |
+| Issuing log | `{ "format": "album-issuance", "version": 1, "entries": [{ "entry": …, "stamp": … }] }` |
 | Withdrawn cards | `{ "format": "album-revocations", "version": 1, "list": … }` |
 | Proof of holding | `{ "format": "album-holder-proof", "version": 1, "proof": … }` |
 
@@ -32,6 +33,27 @@ Numbers in brackets are the most characters allowed. The handle can be up to 64.
 - A proof is one event, kind `22110`, signed by the holder's card key. See [proving.md](proving.md).
 
 The `format` names are outside the signatures. The kinds, tags and content are inside them.
+
+## The issuing log
+
+An issuer's public list of every card it has given, so anyone can see how many exist. It names no holders.
+
+- It is a chain of entries, each an event of kind `8111` signed by the issuer key. Content: `{ "v": 1, "issued": [{ "def": <definition id>, "awards": [<award ids>] }] }`. Up to 2,000 cards an entry, 1,000 entries and 20,000 cards in all.
+- Every entry after the first has the tag `["prev", <id of the entry before>]`. The first has no tags. Changing or removing an old entry breaks the chain.
+- `stamp` is optional: an [OpenTimestamps](https://opentimestamps.org) proof for that entry, in base64. The file to stamp is the entry's NIP-01 text (`textToStamp` gives it); its SHA-256 is the entry's id.
+- An issuer adds an entry whenever it gives cards, stamps it, and publishes the whole file where anyone can fetch it. Withdrawn cards stay in the log.
+
+A holder adds the file to Album like a card. For each card from that issuer, Album then shows one of:
+
+| | |
+|---|---|
+| On the log | When it was listed, how many of that card are listed, and the Bitcoin block its stamp names |
+| Not on the log | The log is newer than the card and doesn't list it |
+| Not yet checked | No log checked, or the log is older than the card |
+
+Album remembers the last entry it saw and refuses a later log that doesn't include it.
+
+**What the log can't show.** The issuer writes the list, so a card left off it still has a valid signature; the log only makes the gap visible. A stolen key can add entries, but not with old stamps: compare the date on a card with the date its entry was stamped. Album reads the block number from a stamp but doesn't look the block up, because it talks to no server. To check a stamp fully, use the standard `ots verify`.
 
 ## What is refused
 

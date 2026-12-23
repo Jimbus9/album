@@ -1,4 +1,5 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools";
+import { ISSUANCE_FORMAT } from "./issuance";
 import { copyEvent, isHex64, isStoredEvent, type StoredEvent } from "./schema";
 
 /**
@@ -274,10 +275,10 @@ export function verifyHolderProof(input: unknown, card: ParsedCard, challenge: s
   );
 }
 
-/** Tells a card file from a revocation list without trusting either. */
-export function detectFile(raw: string): "card" | "revocations" | "bundle" | "unknown" {
+/** Tells the kinds of file apart without trusting any. */
+export function detectFile(raw: string): "card" | "revocations" | "issuance" | "bundle" | "unknown" {
   if (raw.length > MAX_BUNDLE_FILE) return "unknown";
   const x = parseJson(raw);
   if (!isRecord(x)) return "unknown";
-  return x.format === CARD_FORMAT ? "card" : x.format === REVOCATION_FORMAT ? "revocations" : x.format === BUNDLE_FORMAT ? "bundle" : "unknown";
+  return x.format === CARD_FORMAT ? "card" : x.format === REVOCATION_FORMAT ? "revocations" : x.format === ISSUANCE_FORMAT ? "issuance" : x.format === BUNDLE_FORMAT ? "bundle" : "unknown";
 }

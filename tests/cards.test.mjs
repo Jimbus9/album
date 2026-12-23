@@ -132,7 +132,7 @@ test("unknown issuers are quarantined, trusted issuers go straight in, duplicate
     issuerTier: "trusted",
     issuerLabel: "My teacher",
     holderKey: "yours",
-    issuance: "unlogged",
+    issuance: "unknown",
     status: "unknown",
   });
 
@@ -299,7 +299,7 @@ test("card code makes no network requests and cards grant no authority", () => {
   // Holder state is plain data: importing a card adds a card and nothing else.
   const f = fixture();
   const outcome = importFile(holderWith(f.holder), f.file, NOW);
-  assert.deepEqual(Object.keys(outcome.state).sort(), ["cards", "grants", "keys", "revocations", "sets", "trusted", "version"]);
+  assert.deepEqual(Object.keys(outcome.state).sort(), ["cards", "grants", "issuance", "keys", "revocations", "sets", "trusted", "version"]);
   assert.deepEqual(outcome.state.grants, []);
 });
 
@@ -340,6 +340,8 @@ test("the plug refuses until granted, then reveals only the named cards it was g
   const legacy = structuredClone(state);
   delete legacy.grants;
   assert.deepEqual(reopened(legacy).grants, []);
+  delete legacy.issuance;
+  assert.deepEqual(reopened(legacy).issuance, []);
 });
 
 test("a card bundle carries every held card to another holder, and forged entries are turned away", () => {

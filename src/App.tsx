@@ -173,6 +173,11 @@ export default function App() {
       else if (outcome.kind === "duplicate") setNotice("You already have this card.");
       else if (outcome.kind === "revocations")
         setNotice(outcome.revokedHere === 0 ? "Withdrawn list checked. None of your cards from this issuer are withdrawn." : "Withdrawn list checked. " + outcome.revokedHere + " of your cards from this issuer are withdrawn.");
+      else if (outcome.kind === "issuance")
+        setNotice(
+          "Issuing log checked. " + outcome.listedHere + " of your cards from this issuer " + (outcome.listedHere === 1 ? "is" : "are") + " on it" +
+            (outcome.unlistedHere > 0 ? ", and " + outcome.unlistedHere + " should be but " + (outcome.unlistedHere === 1 ? "isn't." : "aren't.") : "."),
+        );
       else if (outcome.kind === "bundle")
         setNotice(outcome.added + " added, " + outcome.quarantined + " waiting to be checked, " + outcome.duplicate + " you already had, " + outcome.rejected + " refused.");
       return null;
@@ -508,6 +513,22 @@ function CardScreen({ views, id, back, state, update, setNotice }: { views: Card
             {checks.status === "unknown" && card && <p className="tiny soft">Not yet checked against the issuer's list of withdrawn cards.</p>}
             {checks.status === "revoked" && <div className="badbox">{Icon.cross()}<span><strong>Withdrawn.</strong> The issuer has withdrawn this card.</span></div>}
             {checks.status === "expired" && <div className="badbox">{Icon.cross()}<span><strong>Expired.</strong> This card's date has passed.</span></div>}
+            {checks.listing && (
+              <div className="okbox">
+                {Icon.tick()}
+                <span>
+                  <strong>On the issuer's public log</strong> since {formatDate(checks.listing.listedAt)}. {checks.listing.count.toLocaleString("en-GB")} of this card given by the time of the log you checked.
+                  {checks.listing.block !== undefined && " Its date stamp names Bitcoin block " + checks.listing.block.toLocaleString("en-GB") + ". Album doesn't look the block up."}
+                </span>
+              </div>
+            )}
+            {checks.issuance === "unlisted" && (
+              <div className="know" style={{ cursor: "default" }}>
+                {Icon.info()}
+                <span className="small"><strong>Not on the issuer's public log.</strong> The issuer signed this card but hasn't listed it. Ask them why.</span>
+              </div>
+            )}
+            {checks.issuance === "unknown" && card && <p className="tiny soft">Not yet checked against the issuer's public log of cards given.</p>}
             {checks.holderKey === "yours" && card && (
               <div className="okbox">{Icon.tick()}<span><strong>Yours.</strong> Given to one of your card keys, so you can prove it.</span></div>
             )}
@@ -667,7 +688,7 @@ function AddScreen({ state, receive, makeCardKey, setNotice }: { state: HolderSt
               Add
             </button>
           </div>
-          <p className="tiny soft">A withdrawn-cards list from an issuer is added the same way.</p>
+          <p className="tiny soft">An issuer's withdrawn-cards list or issuing log is added the same way.</p>
         </div>
       )}
 

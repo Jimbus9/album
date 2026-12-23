@@ -1,4 +1,4 @@
-import { HOLDER_LIMITS, isHex64, type CardSet, type HeldCard, type HolderKey, type HolderState } from "./schema";
+import { HOLDER_LIMITS, isHex64, type CardSet, type HeldCard, type HolderKey, type HolderState, type ListedCard } from "./schema";
 import {
   BUNDLE_FORMAT,
   MAX_BUNDLE_FILE,
@@ -11,6 +11,7 @@ import {
   type HolderProof,
   type ParsedCard,
 } from "./protocol";
+import { readIssuanceFile } from "./issuance";
 
 /**
  * The card holder. One flat pile of signed cards; decks and sets are views computed over it.
@@ -32,8 +33,10 @@ export type CardChecks = {
   /** Your label for a trusted issuer, otherwise the name the issuer claims for itself. */
   issuerLabel: string;
   holderKey: "yours" | "not-yours";
-  /** v1 has no issuance logs yet, so this is always "unlogged". */
-  issuance: "unlogged";
+  /** Whether the issuer's public log lists this card. "unknown" until a log that could list it has been checked. */
+  issuance: "listed" | "unlisted" | "unknown";
+  /** Set when the card is listed. */
+  listing?: ListedCard;
   status: "active" | "revoked" | "expired" | "unknown";
   /** When the issuer's revocation list was last checked for this card. */
   statusAsOf?: string;
@@ -51,6 +54,7 @@ export type ImportOutcome =
   | { kind: "quarantined"; id: string; state: HolderState; why: string }
   | { kind: "duplicate"; id: string; state: HolderState }
   | { kind: "revocations"; state: HolderState; issuer: string; revokedHere: number }
+  | { kind: "issuance"; state: HolderState; issuer: string; listedHere: number; unlistedHere: number }
   | { kind: "bundle"; state: HolderState; added: number; quarantined: number; duplicate: number; rejected: number }
   | { kind: "rejected"; state: HolderState; reason: string };
 
@@ -80,7 +84,7 @@ export function viewCards(state: HolderState, now: number, builtIns: readonly Bu
         held,
         card: null,
         problem: result.reason,
-        checks: { signature: "invalid", issuerTier: tier, issuerLabel: label ?? shortKey(issuer), holderKey: "not-yours", issuance: "unlogged", status: "unknown" },
+        checks: { signature: "invalid", issuerTier: tier, issuerLabel: label ?? shortKey(issuer), holderKey: "not-yours", issuance: "unknown", status: "unknown" },
       };
     const card = result.card;
     const check = state.revocations.find((item) => item.issuer === issuer);
@@ -94,6 +98,11 @@ export function viewCards(state: HolderState, now: number, builtIns: readonly Bu
       status = "active";
       statusAsOf = check.importedAt;
     }
+    const log = state.issuance.find((item) => item.issuer === issuer);
+    const listing = log?.cards.find((item) => item.id === card.id);
+    // A log older than the card, or checked before the card arrived, says nothing about it.
+    const covered = !!log && Date.parse(held.receivedAt) <= Date.parse(log.importedAt) && card.awardedAt <= log.headCreatedAt;
+    const issuance = listing ? "listed" : covered ? "unlisted" : "unknown";
     return {
       id: card.id,
       held,
@@ -103,7 +112,8 @@ export function viewCards(state: HolderState, now: number, builtIns: readonly Bu
         issuerTier: tier,
         issuerLabel: label ?? card.definition.issuerName,
         holderKey: state.keys.some((key) => key.publicKey === card.holder) ? "yours" : "not-yours",
-        issuance: "unlogged",
+        issuance,
+        ...(listing ? { listing } : {}),
         status,
         ...(statusAsOf ? { statusAsOf } : {}),
       },
@@ -112,13 +122,14 @@ export function viewCards(state: HolderState, now: number, builtIns: readonly Bu
 }
 
 /**
- * Receives a card file or a revocation list. Forged or malformed input is rejected and changes nothing.
+ * Receives a card file, a revocation list or an issuing log. Forged or malformed input is rejected and changes nothing.
  * A card from a trusted issuer, awarded to one of your keys, goes straight in. Anything else waits in quarantine.
  * Importing never grants any permission, and importing the same award twice is a no-op.
  */
 export function importFile(state: HolderState, raw: string, nowIso: string, builtIns: readonly BuiltInIssuer[] = BUILT_IN_ISSUERS): ImportOutcome {
   const type = detectFile(raw);
   if (type === "revocations") return importRevocations(state, raw, nowIso);
+  if (type === "issuance") return importIssuance(state, raw, nowIso);
   if (type === "bundle") return importBundle(state, raw, nowIso, builtIns);
   if (type !== "card") return { kind: "rejected", state, reason: "This is not an Album card file." };
   const result = readCardFile(raw);
@@ -195,6 +206,40 @@ function importRevocations(state: HolderState, raw: string, nowIso: string): Imp
       ],
     },
   };
+}
+
+/** Checks an issuer's log against the cards held here. A log that doesn't build on the one checked before is refused. */
+function importIssuance(state: HolderState, raw: string, nowIso: string): ImportOutcome {
+  const result = readIssuanceFile(raw);
+  if (!result.ok) return { kind: "rejected", state, reason: result.reason };
+  const { issuer, entryIds, headCreatedAt, awards, counts } = result.log;
+  const previous = state.issuance.find((item) => item.issuer === issuer);
+  if (previous && !entryIds.includes(previous.headId))
+    return {
+      kind: "rejected",
+      state,
+      reason:
+        headCreatedAt < previous.headCreatedAt
+          ? "You already hold a newer issuing log from this issuer."
+          : "This issuing log changes what the issuer listed before. Ask the issuer why before you rely on their cards.",
+    };
+  if (!previous && state.issuance.length >= HOLDER_LIMITS.checks) return { kind: "rejected", state, reason: "Too many issuing logs are stored." };
+  const mine = state.cards.filter((held) => held.award.pubkey === issuer);
+  const cards: ListedCard[] = [];
+  for (const held of mine) {
+    const listed = awards.get(held.award.id);
+    if (!listed || listed.def !== held.definition.id) continue;
+    cards.push({
+      id: held.award.id,
+      listedAt: listed.listedAt,
+      count: counts.get(listed.def) ?? 0,
+      ...(listed.block !== undefined ? { block: listed.block } : {}),
+    });
+  }
+  const check = { issuer, headId: entryIds[entryIds.length - 1], headCreatedAt, importedAt: nowIso, cards };
+  const next = { ...state, issuance: [...state.issuance.filter((item) => item.issuer !== issuer), check] };
+  const unlistedHere = mine.filter((held) => held.award.created_at <= headCreatedAt && !cards.some((card) => card.id === held.award.id)).length;
+  return { kind: "issuance", issuer, listedHere: cards.length, unlistedHere, state: next };
 }
 
 /** Lets a quarantined card in. Pass `trustAs` to also trust its issuer under your own label. */

@@ -7,6 +7,7 @@ Cards are issuer-signed Nostr-format events. The format is written down in [docs
 ## What works
 
 - Add a card by file, pasted text, card link (`#card=` carries the whole card; nothing is fetched), or QR code where the browser supports it.
+- **Issuing logs.** An issuer can publish a stamped, unchangeable list of every card it has given, without naming holders. Add it like a card and Album shows whether your cards are on it and how many exist.
 - Every card's signature is checked each time it is shown.
 - Cards from an issuer you haven't trusted, or given to a key that isn't yours, wait until you decide.
 - Decks by issuer; card front and back; withdrawn-card lists.
