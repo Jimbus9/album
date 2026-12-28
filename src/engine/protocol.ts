@@ -173,9 +173,13 @@ export function createDefinition(secretKey: string, slug: string, definition: Ca
   if (!isCleanText(slug, 64) || !readDefinition(content)) throw new Error("Invalid card definition.");
   return sign(secretKey, DEFINITION_KIND, [["d", slug]], content, createdAt);
 }
-/** Issuer side: signs an award of `definition` to one holder key. */
+/**
+ * Issuer side: signs an award of `definition` to one holder key.
+ * Each award carries a random salt. Award ids are public in the issuing log, and an id is a hash of the award: without
+ * the salt, someone who knows a holder's card key could guess the wording and date and learn which cards that key was given.
+ */
 export function issueAward(secretKey: string, definition: StoredEvent, holder: string, claims: AwardClaims, createdAt: number): StoredEvent {
-  const content = JSON.stringify({ v: 1, ...claims });
+  const content = JSON.stringify({ v: 1, ...claims, salt: bytesToHex(crypto.getRandomValues(new Uint8Array(32))) });
   if (!isHex64(holder) || !readClaims(content) || definition.pubkey !== publicKeyOf(secretKey))
     throw new Error("Invalid card award.");
   return sign(secretKey, AWARD_KIND, [["p", holder], ["def", definition.id]], content, createdAt);

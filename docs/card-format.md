@@ -10,10 +10,11 @@ A card is two events in Nostr's format (NIP-01), both signed by the same issuer 
 |---|---|---|
 | Kind | `30110` | `8110` |
 | Tags | `["d", <handle>]` | `["p", <holder's card key>]`, `["def", <definition's id>]` |
-| Content (JSON) | `v: 1`, `title` (80), `description` (600), `category`, `issuerName` (60), `collection` (60), `criteria` (1,200), `criteriaVersion` (80); optional `group` (60), `track` (60), `stage` (1 to 99), `artHash` | `v: 1`, `claim` (600); optional `evidence`, `expiresAt` (seconds) |
+| Content (JSON) | `v: 1`, `title` (80), `description` (600), `category`, `issuerName` (60), `collection` (60), `criteria` (1,200), `criteriaVersion` (80); optional `group` (60), `track` (60), `stage` (1 to 99), `artHash` | `v: 1`, `claim` (600), `salt`; optional `evidence`, `expiresAt` (seconds) |
 
 Numbers in brackets are the most characters allowed. The handle can be up to 64. `artHash` and `evidence` are SHA-256 hashes: the artwork and the evidence don't travel with the card.
 
+- `salt` is 32 random bytes in hex, new for every award. An award's id is public in the issuing log, and it is a hash of the award. Without the salt, someone who knows a holder's card key could guess the wording and date and find out which cards that key was given. Album doesn't refuse a card that has none.
 - `category` is `credential` (says something about its holder) or `collectible` (is only owned).
 - A card's id is its award's id. What makes two cards the same kind of card is the issuer key plus the definition's id, never the title or the handle.
 - `issuerName` is only what the issuer calls itself. Always show the issuer's key too.
@@ -42,6 +43,8 @@ An issuer's public list of every card it has given, so anyone can see how many e
 - Every entry after the first has the tag `["prev", <id of the entry before>]`. The first has no tags. Changing or removing an old entry breaks the chain.
 - `stamp` is optional: an [OpenTimestamps](https://opentimestamps.org) proof for that entry, in base64. The file to stamp is the entry's NIP-01 text (`textToStamp` gives it); its SHA-256 is the entry's id.
 - An issuer adds an entry whenever it gives cards, stamps it, and publishes the whole file where anyone can fetch it. Withdrawn cards stay in the log.
+
+The tool that does this is described in [issuing.md](issuing.md).
 
 A holder adds the file to Album like a card. For each card from that issuer, Album then shows one of:
 
