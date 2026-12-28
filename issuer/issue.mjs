@@ -1,11 +1,12 @@
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import * as desk from "./desk.mjs";
+import { RELAYS, fetchCopy, post as postCopies } from "./nostr.mjs";
 import { finishStamp, inBlock, requestStamp } from "./ots.mjs";
 
 /** The issuer's tool. See docs/issuing.md. Run it with: npm run issue -- <what to do> <folder> */
@@ -23,6 +24,9 @@ const HELP = `Give cards, and keep the public log of every card given.
                                         give one kind of card to many people
   npm run issue -- withdraw <folder>    withdraw a card
   npm run issue -- stamp    <folder>    date-stamp the log; run it again a day later to finish
+  npm run issue -- post     <folder>    put copies of the public files on Nostr
+  npm run issue -- fetch    <new folder> --issuer npub1…
+                                        get an issuer's public files back from Nostr
   npm run issue -- status   <folder>    check the folder and say what's in it
 
 Publish everything in <folder>/public. Never publish <folder>/private.
@@ -210,12 +214,38 @@ function status(dir) {
   if (extra) say(extra + " on the log " + (extra === 1 ? "has" : "have") + " no card file in private/given.");
 }
 
-const COMMANDS = { start, design, give, withdraw, stamp, status };
+const relaysFrom = (options) => options.relays?.split(",").map((url) => url.trim()).filter(Boolean) ?? RELAYS;
+async function post(dir, options) {
+  desk.about(dir);
+  if (!desk.readLog(dir).log) throw new Error("Nothing to post yet: no cards have been given.");
+  const p = desk.paths(dir);
+  const text = (file) => readFileSync(file, "utf8");
+  const results = await postCopies({ log: text(p.log), cards: text(p.cards), withdrawn: text(p.withdrawn) }, relaysFrom(options));
+  for (const { url, ok, sent, reason } of results) say(url + ": " + (!ok ? "didn't finish: " + reason : sent ? sent + " new sent" : "already up to date"));
+  const good = results.filter((item) => item.ok).length;
+  if (good < 1) throw new Error("No relay has a full copy. Your files are fine. Run post again later.");
+  say("\n" + count(good, "relay has", "relays have") + " a full copy.");
+}
+async function fetchBack(dir, options) {
+  const p = desk.paths(dir);
+  if (existsSync(p.log)) throw new Error("There is already a log in that folder. Choose a new folder.");
+  const issuer = desk.readKey(options.issuer ?? (await ask("The issuer's public key (npub1…):")));
+  const copy = await fetchCopy(issuer, relaysFrom(options));
+  mkdirSync(join(dir, "public"), { recursive: true });
+  desk.save(p.cards, JSON.stringify({ format: "album-designs", version: 1, definitions: copy.definitions }));
+  if (copy.withdrawn) desk.save(p.withdrawn, copy.withdrawn);
+  desk.save(p.log, copy.log);
+  say("Got the log back from " + count(copy.reached, "relay", "relays") + ": " + count(copy.cards, "card", "cards") + " in " + count(copy.entries, "entry", "entries") + ". Signatures and order check out.");
+  if (!copy.withdrawn) say("No withdrawn list was found.");
+  say("If the issuer has given cards since the last copy, those won't be in it.");
+}
+
+const COMMANDS = { start, design, give, withdraw, stamp, post, fetch: fetchBack, status };
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      card: { type: "string" }, list: { type: "string" }, to: { type: "string" }, says: { type: "string" }, id: { type: "string" },
+      card: { type: "string" }, list: { type: "string" }, to: { type: "string" }, says: { type: "string" }, id: { type: "string" }, issuer: { type: "string" }, relays: { type: "string" },
       again: { type: "boolean" }, yes: { type: "boolean" }, "no-stamp": { type: "boolean" }, help: { type: "boolean" },
     },
   });
