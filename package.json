@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && echo {\\\"type\\\":\\\"commonjs\\\"} > .test-build/package.json && node --test tests/*.test.mjs"
+    "engine": "tsc -p tsconfig.test.json && echo {\\\"type\\\":\\\"commonjs\\\"} > .test-build/package.json",
+    "issue": "npm run --silent engine && node issuer/issue.mjs",
+    "test": "npm run --silent engine && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.0",
