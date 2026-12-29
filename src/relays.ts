@@ -12,7 +12,8 @@ import { readStamp } from "./engine/stamp";
  *
  * A look-up asks for everything from one issuer, never for one card, so a relay can't tell which card is being checked.
  */
-export const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+/** Chosen for how long they keep records like these. See docs/issuing.md before changing them. */
+export const RELAYS = ["wss://relay.ditto.pub", "wss://nos.lol", "wss://relay.nostr.net"];
 type SocketClass = new (url: string) => WebSocket;
 type Filter = { kinds: number[]; authors?: string[]; "#e"?: string[] };
 type Relay = { ready: Promise<void>; send: (event: StoredEvent) => Promise<void>; find: (filter: Filter) => Promise<StoredEvent[]>; close: () => void };
