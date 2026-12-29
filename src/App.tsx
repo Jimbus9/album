@@ -5,6 +5,7 @@ import { acceptCard, decks, importFile, removeCard, untrustIssuer, viewCards, ty
 import { revokePlug } from "./engine/plug";
 import { NoStorage, askToKeepStorage, loadStored, saveEnvelope } from "./store";
 import { withExampleCards } from "./examples";
+import { fetchCopy } from "./relays";
 import { LINK_MARK, cardLink, unwrapInput } from "./links";
 import { CardFace, Icon, formatDate, issuerColour, npub, shortNpub } from "./ui";
 import { addPasskey, deriveKey, lockVault, makeBackup, makeKey, passcodeOpens, readBackup, recoverKeysFor, removePasskey, unlockWithPasskey, type Stored, type Unlocked, type Vault } from "./vault";
@@ -197,6 +198,30 @@ export default function App() {
   const state = unlocked?.vault.holder ?? null;
   const views = useMemo(() => (state ? viewCards(state, Date.now()) : []), [state]);
 
+  /** Looks up an issuer's log and withdrawn list. Only ever when the person taps Check. Returns what to tell them. */
+  const checkIssuer = useCallback(async (issuer: string): Promise<string> => {
+    let copy;
+    try {
+      copy = await fetchCopy(issuer);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    // Read after the wait, so nothing changed meanwhile is lost. Locked meanwhile: nothing to update.
+    const current = latest.current;
+    if (!current) return "";
+    let holder = current.vault.holder;
+    const problems: string[] = [];
+    for (const file of [copy.log, copy.withdrawn]) {
+      if (file === null) continue;
+      const outcome = importFile(holder, file, nowIso());
+      if (outcome.kind === "rejected") problems.push(outcome.reason);
+      else holder = outcome.state;
+    }
+    if (holder !== current.vault.holder) setVault({ ...current.vault, holder });
+    if (copy.withdrawn === null) problems.push("No list of withdrawn cards was found.");
+    return [...problems, copy.reached + " of " + copy.asked + " Nostr servers answered."].join(" ");
+  }, [setVault]);
+
   const makeCardKey = useCallback((label: string): boolean => {
     const current = latest.current;
     if (!current) return false;
@@ -301,7 +326,7 @@ export default function App() {
         </div>
       )}
       {screen.name === "album" && <AlbumScreen state={state} views={views} go={go} update={update} tryExamples={tryExamples} />}
-      {screen.name === "card" && <CardScreen views={views} id={screen.id} back={back} state={state} update={update} setNotice={setNotice} />}
+      {screen.name === "card" && <CardScreen views={views} id={screen.id} back={back} checkIssuer={checkIssuer} state={state} update={update} setNotice={setNotice} />}
       {screen.name === "add" && <AddScreen state={state} receive={receive} makeCardKey={makeCardKey} setNotice={setNotice} />}
       {screen.name === "check" && <CheckScreen state={state} views={views} back={back} update={update} go={go} setNotice={setNotice} />}
       {screen.name === "apps" && (
@@ -442,7 +467,9 @@ function AlbumScreen({ state, views, go, update, tryExamples }: { state: HolderS
   );
 }
 
-function CardScreen({ views, id, back, state, update, setNotice }: { views: CardView[]; id: string; back: () => void; state: HolderState; update: Update; setNotice: (text: string) => void }) {
+function CardScreen({ views, id, back, checkIssuer, state, update, setNotice }: { views: CardView[]; id: string; back: () => void; checkIssuer: (issuer: string) => Promise<string>; state: HolderState; update: Update; setNotice: (text: string) => void }) {
+  const [looking, setLooking] = useState(false);
+  const [found, setFound] = useState("");
   const [side, setSide] = useState<"front" | "back">("front");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const view = views.find((item) => item.id === id);
@@ -545,6 +572,15 @@ function CardScreen({ views, id, back, state, update, setNotice }: { views: Card
               </div>
             )}
           </div>
+          {card && (
+            <div className="stack">
+              <button type="button" className="btn second" disabled={looking} onClick={() => { setLooking(true); setFound(""); checkIssuer(card.issuer).then(setFound).finally(() => setLooking(false)); }}>
+                {looking ? "Checking…" : "Check with the issuer"}
+              </button>
+              {found && <p className="small" role="status">{found}</p>}
+              <p className="tiny soft">This asks public Nostr servers for the issuer's log and withdrawn list. They see your internet address and which issuer you asked about, not which card.</p>
+            </div>
+          )}
           <p className="tiny soft">A card gives you nothing to spend. What it means is up to each app that asks to see it.</p>
         </div>
       )}
@@ -694,7 +730,7 @@ function AddScreen({ state, receive, makeCardKey, setNotice }: { state: HolderSt
               Add
             </button>
           </div>
-          <p className="tiny soft">An issuer's withdrawn-cards list or issuing log is added the same way.</p>
+          <p className="tiny soft">An issuer's withdrawn-cards list or issuing log is added the same way. Or tap Check with the issuer on the back of a card.</p>
         </div>
       )}
 
@@ -1028,7 +1064,7 @@ function AppsScreen({ state, views, update, setNotice, vault, setVault, lock, ch
         Check someone else's card
       </a>
 
-      <p className="tiny soft">Album keeps everything on this phone, locked, and talks to no server. It locks itself after five minutes out of sight. Early build, not yet reviewed.</p>
+      <p className="tiny soft">Album keeps everything on this phone, locked. It contacts other servers only when you tap Check with the issuer. It locks itself after five minutes out of sight. Early build, not yet reviewed.</p>
       {state.cards.length === 0 && state.keys.length === 0 ? null : <ResetAlbum update={update} />}
     </div>
   );

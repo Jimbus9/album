@@ -174,12 +174,12 @@ test("the command itself: set up, design, give to a list, withdraw, status", (t)
   assert.equal(run(["design", dir], ["First Lock", "D", "C", "yes", PASS]).code, 0);
   const list = join(base, "people.csv");
   writeFileSync(list, "# key, says\n" + desk.npub(generateKey().publicKey) + ",Said, with a comma\r\n\n" + generateKey().publicKey + '\t"Quoted ""words"""\n');
-  const gave = run(["give", dir, "--card", "first-lock", "--list", list, "--no-stamp"], ["yes", PASS]);
+  const gave = run(["give", dir, "--card", "first-lock", "--list", list, "--no-stamp", "--no-post"], ["yes", PASS]);
   assert.equal(gave.code, 0, gave.text);
   const cards = desk.givenCards(dir);
   assert.deepEqual(cards.map((card) => card.claims.claim).sort(), ['Quoted "words"', "Said, with a comma"]);
   assert.equal(readIssuanceFile(readFileSync(desk.paths(dir).log, "utf8")).log.awards.size, 2);
-  assert.equal(run(["withdraw", dir, "--id", cards[0].id.slice(0, 16)], ["yes", PASS]).code, 0);
+  assert.equal(run(["withdraw", dir, "--id", cards[0].id.slice(0, 16), "--no-post"], ["yes", PASS]).code, 0);
   const self = run(["give", dir, "--to", desk.about(dir).issuer, "--says", "Me."], ["no"]);
   assert.match(self.text, /self-certified[^]*Nothing was signed/);
   assert.match(run(["status", dir]).text, /2 cards in 1 entry, 0 stamped[^]*Withdrawn: 1/);

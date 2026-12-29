@@ -6,11 +6,11 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import * as desk from "./desk.mjs";
-import { RELAYS, fetchCopy, post as postCopies } from "./nostr.mjs";
 import { finishStamp, inBlock, requestStamp } from "./ots.mjs";
 
 /** The issuer's tool. See docs/issuing.md. Run it with: npm run issue -- <what to do> <folder> */
 const require = createRequire(import.meta.url);
+const { RELAYS, fetchCopy, postFiles } = require("../.test-build/relays.js");
 const { cleanWords, newWords, wordsValid } = require("../.test-build/vault.js");
 const { addStamp } = require("../.test-build/engine/issuance.js");
 
@@ -24,12 +24,13 @@ const HELP = `Give cards, and keep the public log of every card given.
                                         give one kind of card to many people
   npm run issue -- withdraw <folder>    withdraw a card
   npm run issue -- stamp    <folder>    date-stamp the log; run it again a day later to finish
-  npm run issue -- post     <folder>    put copies of the public files on Nostr
+  npm run issue -- post     <folder>    put the public files on Nostr again, if any have gone
   npm run issue -- fetch    <new folder> --issuer npub1…
                                         get an issuer's public files back from Nostr
   npm run issue -- status   <folder>    check the folder and say what's in it
 
-Publish everything in <folder>/public. Never publish <folder>/private.
+give, withdraw and stamp post to Nostr by themselves; --no-post stops that.
+If you have a website, you can put <folder>/public there too. Never publish <folder>/private.
 More: docs/issuing.md`;
 
 const say = (text = "") => console.log(text);
@@ -151,7 +152,7 @@ async function give(dir, options) {
   for (const { holder, claim } of plan.slice(0, 5)) say("  " + desk.npub(holder).slice(0, 16) + "…  " + claim);
   if (plan.length > 5) say("  and " + (plan.length - 5) + " more");
   if (plan.some((item) => item.holder === issuer)) say("One of these is the issuer's own key. That card is self-certified, and Album will say so to everyone.");
-  if (!options.yes && !(await yes("Sign? They go on the public log for good. A card can be withdrawn, but not taken off the log."))) return say("Nothing was signed.");
+  if (!options.yes && !(await yes("Sign, and post the log to Nostr? What goes on the log stays there for good. A card can be withdrawn, but not taken off the log."))) return say("Nothing was signed.");
 
   const cards = desk.giveCards(dir, await unlock(dir), { definition, plan }, now());
   say("\n" + (cards.length === 1 ? "Card signed" : cards.length + " cards signed") + " and added to the log.");
@@ -159,7 +160,7 @@ async function give(dir, options) {
   say("Links and card files are in " + join(dir, "private", "given") + (cards.length > 1 ? ", named:" : "."));
   if (cards.length > 1) for (const card of cards) say("  " + card.name + "  " + desk.npub(card.holder).slice(0, 16) + "…  " + card.claim.slice(0, 60));
   if (!options["no-stamp"]) await stamp(dir);
-  say("Now publish everything in " + join(dir, "public") + ".");
+  await postAfter(dir, options);
 }
 
 async function withdraw(dir, options) {
@@ -167,10 +168,11 @@ async function withdraw(dir, options) {
   say("\n" + card.definition.title + ", given " + new Date(card.awardedAt * 1000).toISOString().slice(0, 10) + ": " + card.claims.claim);
   if (!options.yes && !(await yes("Withdraw it?"))) return say("Nothing changed.");
   desk.withdraw(dir, await unlock(dir), card.id, now());
-  say("Withdrawn. It stays on the log. Now publish everything in " + join(dir, "public") + ".");
+  say("Withdrawn. It stays on the log.");
+  await postAfter(dir, options);
 }
 
-async function stamp(dir) {
+async function stamp(dir, options) {
   let { raw, log } = desk.readLog(dir);
   if (!log) return say("Nothing to stamp yet: no cards have been given.");
   let waiting = 0;
@@ -190,7 +192,8 @@ async function stamp(dir) {
       problem = error.message;
     }
   }
-  if (done) say(done + (done === 1 ? " entry is" : " entries are") + " now stamped in a Bitcoin block. Publish the public folder again.");
+  if (done) say(done + (done === 1 ? " entry is" : " entries are") + " now stamped in a Bitcoin block.");
+  if (done && options) await postAfter(dir, options);
   if (waiting) say("The date stamp is waiting for Bitcoin, which takes some hours to confirm it. Run stamp again tomorrow.");
   if (problem) say("Stamping didn't finish: " + problem + " The cards and log are fine. Run stamp again later.");
   if (!done && !waiting && !problem) say("Every entry is already stamped.");
@@ -215,12 +218,22 @@ function status(dir) {
 }
 
 const relaysFrom = (options) => options.relays?.split(",").map((url) => url.trim()).filter(Boolean) ?? RELAYS;
+/** After a change. A relay that's down mustn't look like the cards failed. */
+async function postAfter(dir, options) {
+  if (options["no-post"]) return say("Not posted. When you're ready: npm run issue -- post <folder>");
+  say("\nPosting to Nostr.");
+  try {
+    await post(dir, options);
+  } catch (error) {
+    say(error.message);
+  }
+}
 async function post(dir, options) {
   desk.about(dir);
   if (!desk.readLog(dir).log) throw new Error("Nothing to post yet: no cards have been given.");
   const p = desk.paths(dir);
   const text = (file) => readFileSync(file, "utf8");
-  const results = await postCopies({ log: text(p.log), cards: text(p.cards), withdrawn: text(p.withdrawn) }, relaysFrom(options));
+  const results = await postFiles({ log: text(p.log), cards: text(p.cards), withdrawn: text(p.withdrawn) }, relaysFrom(options));
   for (const { url, ok, sent, reason } of results) say(url + ": " + (!ok ? "didn't finish: " + reason : sent ? sent + " new sent" : "already up to date"));
   const good = results.filter((item) => item.ok).length;
   if (good < 1) throw new Error("No relay has a full copy. Your files are fine. Run post again later.");
@@ -246,7 +259,7 @@ try {
     allowPositionals: true,
     options: {
       card: { type: "string" }, list: { type: "string" }, to: { type: "string" }, says: { type: "string" }, id: { type: "string" }, issuer: { type: "string" }, relays: { type: "string" },
-      again: { type: "boolean" }, yes: { type: "boolean" }, "no-stamp": { type: "boolean" }, help: { type: "boolean" },
+      again: { type: "boolean" }, yes: { type: "boolean" }, "no-stamp": { type: "boolean" }, "no-post": { type: "boolean" }, help: { type: "boolean" },
     },
   });
   const [command, folder] = positionals;

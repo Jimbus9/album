@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { fetchCopy, post } from "../issuer/nostr.mjs";
 const require = createRequire(import.meta.url);
+const { fetchCopy, postFiles: post } = require("../.test-build/relays.js");
 const { createDefinition, createRevocationList, generateKey, issueAward } = require("../.test-build/engine/protocol.js");
 const { addStamp, extendIssuanceLog, readIssuanceFile } = require("../.test-build/engine/issuance.js");
 

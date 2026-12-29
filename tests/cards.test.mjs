@@ -288,11 +288,16 @@ test("saving and backups preserve cards, keys, trust and sets; damaged data is r
   assert.equal(view.checks.signature, "invalid");
 });
 
-test("card code makes no network requests and cards grant no authority", () => {
+test("only the look-up someone taps for reaches the network, and cards grant no authority", () => {
   const files = fs.readdirSync("src", { recursive: true }).map((name) => path.join("src", String(name))).filter((name) => /\.tsx?$/.test(name));
   assert.ok(files.length >= 4);
-  for (const file of files) {
+  const relays = path.join("src", "relays.ts");
+  const users = files.filter((file) => /from "\.+\/(?:.*\/)?relays"/.test(fs.readFileSync(file, "utf8")));
+  assert.deepEqual(users.sort(), [path.join("src", "App.tsx"), path.join("src", "check.tsx")], "the card engine never uses relays.ts");
+  for (const file of files.filter((name) => name !== relays)) {
     const source = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /postFiles/, file + " may post something");
+    assert.equal((source.match(/fetchCopy\(/g) ?? []).length, users.includes(file) ? 1 : 0, file + " looks things up in one place only");
     assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|<img|<link|\bimport\s*\(/, file + " may reach the network");
   }
   // Holder state is plain data: importing a card adds a card and nothing else.
