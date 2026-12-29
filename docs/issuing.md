@@ -43,7 +43,9 @@ Publish your issuer key (`npub1…`) where people already know you. That is how 
 
 Nostr is where the log lives. Everything posted is signed, so a copy from any relay is as good as the original, and anyone can build a website from it.
 
-The tool posts to `relay.damus.io`, `nos.lol` and `relay.primal.net`, and those are the ones Album asks. `--relays wss://one.example,wss://two.example` uses others instead, but Album won't look there.
+The tool posts to `relay.ditto.pub`, `nos.lol` and `relay.nostr.net`, and those are the ones Album asks. `--relays wss://one.example,wss://two.example` uses others instead, but Album won't look there.
+
+They were chosen on 29 December 2026 by looking at which kept old events of rare kinds, as these are. All three still held some from more than six months before. `relay.primal.net` held almost none older than about 30 days, `nostr.mom` none older than about 45, and `relay.snort.social` none older than a week. No relay promises to keep anything, and any of them can change.
 
 Relays can drop old posts. `npm run issue -- post ~/my-cards` sends each one whatever it no longer has, and needs no passcode. Run it now and then.
 
