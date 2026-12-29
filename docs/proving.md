@@ -17,7 +17,7 @@ The check passes only if the proof answers a challenge this checker gave out, fo
 
 - **Check the issuer key.** A card can call its issuer anything; the key is what counts. Give the check page the issuer's published key and it says whether it matches. Without one, compare it yourself.
 - **Notice a self-certified card.** If the issuer's key is also the holder's, the page says so: nobody else is vouching for it.
-- **Withdrawn cards aren't checked yet.** The page doesn't look at the issuer's list of withdrawn cards.
+- **Tap Check with the issuer.** The page then asks public Nostr servers for the issuer's log and withdrawn list, and says whether the card is on each. The proof itself doesn't show that. The servers see the checker's internet address and which issuer they asked about, not which card.
 
 ## What the holder gives away
 
@@ -28,6 +28,6 @@ The checker sees the card, what it says, who issued it, and the card key it was 
 - The checker opens `https://jimbus9.github.io/album/check.html` (no Album, no account) and makes a request. It shows a QR code and a link with `#prove=` and the request (version 1: `{ v, challenge, audience, slug? }`), plus a four-character check code.
 - The holder scans or opens it. Their Album shows who is asking and the same check code, and which card to prove. On their yes it makes the proof.
 - The holder sends it back: a link to the check page with `#proof=`, or text starting `ALBUM-PROOF:`. The checker opens the link or pastes the text.
-- Challenges wait in the checker's browser for 15 minutes. Nothing goes through a server.
+- Challenges wait in the checker's browser for 15 minutes. The proof goes through no server.
 
 The signing and checking are the card engine's own (`proveOwnership`, `verifyHolderProof` in `src/engine/`).

@@ -34,7 +34,7 @@ ${cards
   )
   .join("\n")}
 <h2>Check a card you hold</h2>
-<p>Save these two files and add each to Album the way you add a card.</p>
+<p>In Album, open the card, turn it to the back and tap Check with the issuer. Or save these two files and add each to Album the way you add a card.</p>
 <ul>
 <li><a href="issuing-log.json" download>Issuing log</a>: every card given, in ${entries} signed ${entries === 1 ? "entry" : "entries"}</li>
 <li><a href="withdrawn.json" download>Withdrawn cards</a></li>

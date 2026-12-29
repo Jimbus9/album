@@ -46,7 +46,7 @@ An issuer's public list of every card it has given, so anyone can see how many e
 
 The tool that does this is described in [issuing.md](issuing.md).
 
-A holder adds the file to Album like a card. For each card from that issuer, Album then shows one of:
+A holder taps Check with the issuer in Album, which finds the log on Nostr (see [issuing.md](issuing.md)), or adds the file like a card. For each card from that issuer, Album then shows one of:
 
 | | |
 |---|---|
@@ -56,7 +56,7 @@ A holder adds the file to Album like a card. For each card from that issuer, Alb
 
 Album remembers the last entry it saw and refuses a later log that doesn't include it.
 
-**What the log can't show.** The issuer writes the list, so a card left off it still has a valid signature; the log only makes the gap visible. A stolen key can add entries, but not with old stamps: compare the date on a card with the date its entry was stamped. Album reads the block number from a stamp but doesn't look the block up, because it talks to no server. To check a stamp fully, use the standard `ots verify`.
+**What the log can't show.** The issuer writes the list, so a card left off it still has a valid signature; the log only makes the gap visible. A stolen key can add entries, but not with old stamps: compare the date on a card with the date its entry was stamped. Album reads the block number from a stamp but doesn't look the block up, because no one it could ask is more trustworthy than the stamp. To check a stamp fully, use the standard `ots verify`.
 
 ## What is refused
 

@@ -16,7 +16,8 @@ const { createVault, deriveKey, isStored, unlockVault } = require("../.test-buil
 const { cardLink } = require("../.test-build/links.js");
 const { nip19 } = require("nostr-tools");
 
-const PER_ENTRY = 2_000;
+/** The format allows 2,000, but many Nostr relays refuse an event that big. */
+const PER_ENTRY = 500;
 export const npub = (key) => nip19.npubEncode(key);
 
 export function paths(dir) {

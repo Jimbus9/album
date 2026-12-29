@@ -8,6 +8,10 @@ import "@fontsource/bricolage-grotesque/latin-800.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "./styles.css";
 import { PROOF_MARK, checkCode, checkProof, makeRequest, readProofInput, requestLink, type CheckResult, type Pending, type ProveRequest } from "./prove";
+import { importFile, viewCards, type CardChecks } from "./engine/holder";
+import { packCard, type ParsedCard } from "./engine/protocol";
+import { emptyHolder } from "./engine/schema";
+import { fetchCopy } from "./relays";
 import { Icon, formatDate, npub, shortNpub } from "./ui";
 
 /**
@@ -51,6 +55,46 @@ function Qr({ text }: { text: string }) {
   qr.make();
   // The library builds the SVG itself from the data; nothing from outside goes into the markup.
   return <div aria-label="QR code of the request" role="img" style={{ background: "#fff", padding: 12, borderRadius: 12, alignSelf: "center", lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: qr.createSvgTag({ cellSize: 5, margin: 0 }) }} />;
+}
+
+type Looked = { checks: CardChecks; note: string } | { problem: string };
+/** Looks up the issuer's log and withdrawn list and reads this card against them, with the same rules as Album. */
+async function lookUp(card: ParsedCard): Promise<Looked> {
+  try {
+    const copy = await fetchCopy(card.issuer);
+    const at = new Date().toISOString();
+    let state = emptyHolder;
+    for (const file of [packCard(card.events.definition, card.events.award), copy.log, copy.withdrawn]) {
+      if (file === null) continue;
+      const outcome = importFile(state, file, at);
+      if (outcome.kind === "rejected") return { problem: outcome.reason };
+      state = outcome.state;
+    }
+    return { checks: viewCards(state, Date.now())[0].checks, note: copy.reached + " of " + copy.asked + " Nostr servers answered." };
+  } catch (error) {
+    return { problem: (error as Error).message };
+  }
+}
+function IssuerLookUp({ card }: { card: ParsedCard }) {
+  const [looking, setLooking] = useState(false);
+  const [looked, setLooked] = useState<Looked | null>(null);
+  const checks = looked && "checks" in looked ? looked.checks : null;
+  return (
+    <div className="stack" role="status">
+      {checks?.status === "revoked" && <div className="badbox">{Icon.cross()}<span><strong>Withdrawn.</strong> The issuer has withdrawn this card.</span></div>}
+      {checks?.status === "expired" && <div className="badbox">{Icon.cross()}<span><strong>Expired.</strong> This card's date has passed.</span></div>}
+      {checks?.status === "active" && <div className="okbox">{Icon.tick()}<span>Not on the newest list of withdrawn cards found.</span></div>}
+      {checks?.status === "unknown" && <p className="small">No list of withdrawn cards was found.</p>}
+      {checks?.listing && <div className="okbox">{Icon.tick()}<span><strong>On the issuer's public log</strong> since {formatDate(checks.listing.listedAt)}. {checks.listing.count.toLocaleString("en-GB")} of this card given so far.</span></div>}
+      {checks?.issuance === "unlisted" && <div className="know" style={{ cursor: "default" }}>{Icon.info()}<span className="small"><strong>Not on the issuer's public log.</strong> The issuer signed this card but hasn't listed it. Ask them why.</span></div>}
+      {checks?.issuance === "unknown" && <p className="small">The newest log found is older than this card, so it can't say whether the card is listed.</p>}
+      {looked && <p className="small">{"problem" in looked ? looked.problem : looked.note}</p>}
+      <button type="button" className="btn second" disabled={looking} onClick={() => { setLooking(true); lookUp(card).then(setLooked).finally(() => setLooking(false)); }}>
+        {looking ? "Checking…" : "Check with the issuer"}
+      </button>
+      <p className="tiny soft">This asks public Nostr servers whether the card is withdrawn and on the issuer's log. They see your internet address and which issuer you asked about, not which card.</p>
+    </div>
+  );
 }
 
 function CheckPage() {
@@ -134,7 +178,8 @@ function CheckPage() {
                   {result.issuerMatches === null && <div className="know" style={{ cursor: "default" }}>{Icon.info()}<span className="small">You didn't give an issuer key. Check this one against the key the issuer publishes.</span></div>}
                   <div className="col" style={{ gap: 4 }}><span className="k">Issued</span><span className="v">{formatDate(result.card.awardedAt)}</span></div>
                   <div className="col" style={{ gap: 4 }}><span className="k">On the card</span><span className="v">{result.card.claims.claim}</span></div>
-                  <p className="tiny soft">Not checked against the issuer's list of withdrawn cards. The proof was signed for "{result.audience}" in the last 10 minutes, and can't be used again here.</p>
+                  <IssuerLookUp key={result.card.id} card={result.card} />
+                  <p className="tiny soft">The proof was signed for "{result.audience}" in the last 10 minutes, and can't be used again here.</p>
                 </div>
               </>
             ) : (
@@ -189,7 +234,7 @@ function CheckPage() {
             Check it
           </button>
         </section>
-        <p className="tiny soft">This page talks to no server. The codes it gives out are kept in this browser for 15 minutes. <a href="./">Open Album</a></p>
+        <p className="tiny soft">This page contacts other servers only when you tap Check with the issuer. The codes it gives out are kept in this browser for 15 minutes. <a href="./">Open Album</a></p>
       </div>
     </main>
   );

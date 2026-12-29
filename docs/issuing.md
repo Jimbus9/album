@@ -11,13 +11,15 @@ npm run issue -- start  ~/my-cards     # once: the issuer's 12 words, a passcode
 npm run issue -- design ~/my-cards     # once per kind of card
 npm run issue -- give   ~/my-cards     # each time you give one
 npm run issue -- stamp  ~/my-cards     # a day after giving, to finish the date stamp
+npm run issue -- post   ~/my-cards     # now and then: repost anything Nostr has dropped
 npm run issue -- status ~/my-cards     # check the folder
 ```
 
 1. **Start.** The issuer's key comes from 12 words (NIP-06, account 0). Use words made only for this. The key is kept in the folder, locked with a passcode.
 2. **Design.** Name the card and say how it's earned. The same name again makes a new version; cards already given keep the old one.
 3. **Give.** The person opens Album, makes a card key for you and sends you that key (`npub1…`). Say what the card should say, and send them the link that comes out, privately. The tool shows you everything before it signs.
-4. **Publish** everything in the folder's `public/` each time you give or withdraw a card, and after a stamp finishes.
+
+The tool then posts the log to Nostr, a network of public servers called relays. Album and the check page look for it there. `withdraw` and `stamp` post too. Add `--no-post` to hold off.
 
 Publish your issuer key (`npub1…`) where people already know you. That is how anyone tells your cards from a copycat's.
 
@@ -35,7 +37,25 @@ Publish your issuer key (`npub1…`) where people already know you. That is how 
 | `public/cards.json` | The signed designs of cards given: `{ "format": "album-designs", "version": 1, "definitions": [ … ] }` |
 | `public/index.html` | A page showing the cards and how many of each. It runs no scripts and loads nothing |
 
-**Keep a copy of the whole folder**, somewhere as private as the original. The 12 words bring back the key but not the log. Album refuses a log that leaves out entries it has already seen, so if yours is lost, get the newest copy back from where you published it. Put it in a new folder's `public/`, with `withdrawn.json`, before running `start` with the same words.
+**Keep a copy of the whole folder**, somewhere as private as the original. The 12 words bring back the key but not the log. Album refuses a log that leaves out entries it has already seen, so if yours is lost, get the newest copy back: `fetch` it into a new folder, then run `start` on that folder with the same words.
+
+## On Nostr
+
+Nostr is where the log lives. Everything posted is signed, so a copy from any relay is as good as the original, and anyone can build a website from it.
+
+The tool posts to `relay.damus.io`, `nos.lol` and `relay.primal.net`, and those are the ones Album asks. `--relays wss://one.example,wss://two.example` uses others instead, but Album won't look there.
+
+Relays can drop old posts. `npm run issue -- post ~/my-cards` sends each one whatever it no longer has, and needs no passcode. Run it now and then.
+
+Anyone can get the files back, not only the issuer: `npm run issue -- fetch ~/copy --issuer npub1…`. It checks every signature, and refuses a log with a gap or two versions of the same entry. A relay keeps only the newest version of each card design, so older versions may be missing from `cards.json`; the count of every card is still in the log.
+
+What gets posted: log entries (`8111`), designs of cards given (`30110`), the withdrawn list (`30111`), and finished date stamps (`1040`, NIP-03). None of it names a holder. A log entry holds at most 500 cards, because relays often refuse anything over about 64 KB. For the same reason a withdrawn list of more than about 900 cards may be refused.
+
+**What Nostr can't promise.** A relay could hide the newest entries. Album asks all three and puts together what they have, and it remembers the last entry it saw.
+
+## A website, if you want one
+
+Everything in `public/` can go on any website as it is. `index.html` shows the cards and how many of each.
 
 ## Dates
 

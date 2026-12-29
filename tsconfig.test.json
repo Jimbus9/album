@@ -29,6 +29,7 @@
     "src/links.ts",
     "src/vault.ts",
     "src/bridge.ts",
-    "src/prove.ts"
+    "src/prove.ts",
+    "src/relays.ts"
   ]
 }

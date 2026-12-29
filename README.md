@@ -1,13 +1,13 @@
 # Album
 
-A plain wallet for signed cards. Cards stay on your phone; Album talks to no server.
+A plain wallet for signed cards. Cards stay on your phone. Album contacts other servers only when you tap Check with the issuer, which asks public Nostr servers for that issuer's log and withdrawn list.
 
 Cards are issuer-signed Nostr-format events. The format is written down in [docs/card-format.md](docs/card-format.md). The card engine in `src/engine/` began in Grimoire OS; this copy is now the original.
 
 ## What works
 
 - Add a card by file, pasted text, card link (`#card=` carries the whole card; nothing is fetched), or QR code where the browser supports it.
-- **Issuing logs.** An issuer can publish a stamped, unchangeable list of every card it has given, without naming holders. Add it like a card and Album shows whether your cards are on it and how many exist.
+- **Issuing logs.** An issuer can publish a stamped, unchangeable list of every card it has given, without naming holders. Tap Check with the issuer, or add the file like a card, and Album shows whether your cards are on it and how many exist.
 - Every card's signature is checked each time it is shown.
 - Cards from an issuer you haven't trusted, or given to a key that isn't yours, wait until you decide.
 - Decks by issuer; card front and back; withdrawn-card lists.
@@ -22,7 +22,7 @@ Cards are issuer-signed Nostr-format events. The format is written down in [docs
 - **The bridge for other apps.** An app sends the person to Album with `#ask=` and the cards it wants; Album shows who is asking and where the answer goes; on yes it sends them back with `#album-answer=`. No server. Allowances are kept per app name and site, and can be stopped under Apps. Rules: [docs/bridge.md](docs/bridge.md). Helper to copy into an app: [client/album-ask.mjs](client/album-ask.mjs).
 - **Proving a card to anyone.** A checker opens `check.html` (no Album needed), which gives out a fresh challenge as a QR code or link. The holder's Album, on their yes, signs it with the key the card was given to and gives them a proof to send back. The check page verifies both signatures (the issuer's on the card, the holder's on the challenge), optionally against an issuer key the checker gives, within 10 minutes, once. Rules: [docs/proving.md](docs/proving.md).
 
-- **A tool for giving cards.** `npm run issue` makes signed cards, the public log of every card given, the withdrawn list and a page that shows them. It runs on the issuer's own computer. How: [docs/issuing.md](docs/issuing.md).
+- **A tool for giving cards.** `npm run issue` makes signed cards, the public log of every card given, the withdrawn list and a page that shows them, and posts them to Nostr. It runs on the issuer's own computer. How: [docs/issuing.md](docs/issuing.md).
 
 ## Not yet
 
