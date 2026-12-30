@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "engine": "tsc -p tsconfig.test.json && echo {\\\"type\\\":\\\"commonjs\\\"} > .test-build/package.json",
+    "publish:cloudflare": "npm run build && npx --yes wrangler@4 deploy",
+    "publish:nostr": "npm run build && nsyte deploy ./dist --sync",
     "issue": "npm run --silent engine && node issuer/issue.mjs",
     "test": "npm run --silent engine && node --test tests/*.test.mjs"
   },

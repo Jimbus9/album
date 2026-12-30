@@ -24,6 +24,8 @@ Cards are issuer-signed Nostr-format events. The format is written down in [docs
 
 - **A tool for giving cards.** `npm run issue` makes signed cards, the public log of every card given, the withdrawn list and a page that shows them, and posts them to Nostr. It runs on the issuer's own computer. How: [docs/issuing.md](docs/issuing.md).
 
+- **More than one home.** Album can be published to Cloudflare and Nostr as well as GitHub, and a phone that has opened it keeps working if the site is taken down. How: [docs/homes.md](docs/homes.md).
+
 ## Not yet
 
 - Keys made before the recovery words existed (earlier builds) can't be recovered from the words.

@@ -2,3 +2,5 @@ node_modules
 dist
 dist-single
 .test-build
+.wrangler
+.nsite

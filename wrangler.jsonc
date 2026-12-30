@@ -1,0 +1,6 @@
+// The Cloudflare copy of Album: the built files and nothing else. See docs/homes.md.
+{
+  "name": "album",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
