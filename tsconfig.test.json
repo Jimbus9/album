@@ -20,6 +20,12 @@
       ],
       "@scure/bip39/wordlists/english.js": [
         "node_modules/@scure/bip39/wordlists/english.d.ts"
+      ],
+      "@scure/bip32": [
+        "node_modules/@scure/bip32/index.d.ts"
+      ],
+      "@scure/bip39": [
+        "node_modules/@scure/bip39/index.d.ts"
       ]
     }
   },
@@ -30,6 +36,7 @@
     "src/vault.ts",
     "src/bridge.ts",
     "src/prove.ts",
-    "src/relays.ts"
+    "src/relays.ts",
+    "src/master.ts"
   ]
 }

@@ -7,7 +7,7 @@ You need [Node.js](https://nodejs.org) 22 or later and a copy of this code. Run 
 ## Steps
 
 ```
-npm run issue -- start  ~/my-cards     # once: the issuer's 12 words, a passcode and a name
+npm run issue -- start  ~/my-cards     # once: your 12 master words, a passcode and a name
 npm run issue -- album  ~/my-cards     # once: the 12 words for your own Album
 npm run issue -- design ~/my-cards     # once per kind of card
 npm run issue -- give   ~/my-cards     # each time you give one
@@ -16,7 +16,7 @@ npm run issue -- post   ~/my-cards     # now and then: repost anything Nostr has
 npm run issue -- status ~/my-cards     # check the folder
 ```
 
-1. **Start.** The issuer's key comes from 12 words (NIP-06, account 0). Use words made only for this. The words and key are kept in the folder, locked with a passcode.
+1. **Start.** Everything comes from 12 master words, used for nothing else. The issuer's own words are made from them, and its key from those (NIP-06, account 0). Those are kept in the folder, locked with a passcode. The master isn't kept.
 2. **Album.** If you collect cards too, this shows the 12 words for your own Album. See [One master set of words](#one-master-set-of-words).
 3. **Design.** Name the card and say how it's earned. The same name again makes a new version; cards already given keep the old one.
 4. **Give.** The person opens Album, makes a card key for you and sends you that key (`npub1…`). Say what the card should say, and send them the link that comes out, privately. The tool shows you everything before it signs.
@@ -31,18 +31,18 @@ Publish your issuer key (`npub1…`) where people already know you. That is how 
 
 ## One master set of words
 
-The issuer's 12 words are the master. The words for your own Album are worked out from them, so one piece of paper brings back both.
+One set of 12 words, on paper, is the master. It signs nothing itself. Two more sets are worked out from it, one for each role, so one piece of paper brings back both.
 
 | | The issuer | Your own Album |
 |---|---|---|
 | Does | Signs cards for others | Holds cards given to you |
-| Words | The master 12, on paper | A second 12, made from the master |
+| Words | Its own 12, made from the master | Its own 12, made from the master |
 | Lives on | Your computer, locked with the passcode | Your phone |
 
-- `album` shows the second 12. In Album, choose **I already have recovery words** and type them in. They aren't saved anywhere, because the master always gives the same ones.
-- It goes one way. Someone who gets the words from your phone has your card keys, but can't work back to the master or sign as the issuer. Whoever has the master has both, so guard the paper.
+- `album` shows your Album's words. It asks for the master, because the folder doesn't hold it. In Album, choose **I already have recovery words** and type them in. They aren't saved anywhere, because the master always gives the same ones.
+- It goes one way. Someone who gets one role's words can't work out the other's, or the master. Whoever has the master has both, so guard the paper.
 - An Album already set up with other words has to start again from these. Cards belong to the key they were given to, so they can't move across.
-- The method is BIP-85, path `m/83696968'/39'/0'/12'/0'` (12 English words, index 0), so other tools that follow it give the same words.
+- The method is BIP-85, path `m/83696968'/39'/0'/12'/n'` (12 English words; n is 0 for your Album and 1 for the issuer), so other tools that follow it give the same words.
 
 **Cards to yourself.** `give` knows the card keys of the Album made this way, and refuses to sign a card to one. Such a card is self-certified, but the card format can't say so yet, and it would look like someone else vouched for you. The tool can't recognise an Album made from any other words, so don't give a card to one of yours.
 
@@ -56,7 +56,7 @@ The issuer's 12 words are the master. The words for your own Album are worked ou
 | `public/cards.json` | The signed designs of cards given: `{ "format": "album-designs", "version": 1, "definitions": [ … ] }` |
 | `public/index.html` | A page showing the cards and how many of each. It runs no scripts and loads nothing |
 
-**Keep a copy of the whole folder**, somewhere as private as the original. The 12 words bring back the key, and your own Album's words, but not the log. Album refuses a log that leaves out entries it has already seen, so if yours is lost, get the newest copy back: `fetch` it into a new folder, then run `start` on that folder with the same words.
+**Keep a copy of the whole folder**, somewhere as private as the original. The master words bring back the key but not the log. Album refuses a log that leaves out entries it has already seen, so if yours is lost, get the newest copy back: `fetch` it into a new folder, then run `start` on that folder with the same words.
 
 ## On Nostr
 

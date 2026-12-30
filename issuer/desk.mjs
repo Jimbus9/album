@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const { createDefinition, createRevocationList, issueAward, packCard, publicKeyOf, readCard, readCardFile, readRevocationFile } = require("../.test-build/engine/protocol.js");
 const { extendIssuanceLog, readIssuanceFile } = require("../.test-build/engine/issuance.js");
 const { createVault, deriveKey, isStored, unlockVault } = require("../.test-build/vault.js");
+const { albumKeys, albumWords, givingWords } = require("../.test-build/master.js");
 const { cardLink } = require("../.test-build/links.js");
 const { nip19 } = require("nostr-tools");
 
@@ -57,9 +58,11 @@ export function handleFrom(title) {
   return title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
 }
 
-export async function start(dir, { words, passcode, name, collection, album }) {
+/** Keeps only the words for giving cards, worked out from the master. The master itself is never saved. */
+export async function start(dir, { master, passcode, name, collection, album }) {
   const p = paths(dir);
   if (existsSync(p.key)) throw new Error("There is already an issuer in this folder.");
+  const words = givingWords(master);
   const issuer = deriveKey(words, 0).publicKey;
   const old = readOr(p.log, null);
   if (old !== null) {
@@ -69,12 +72,11 @@ export async function start(dir, { words, passcode, name, collection, album }) {
   }
   mkdirSync(p.given, { recursive: true, mode: 0o700 });
   mkdirSync(join(dir, "public"), { recursive: true });
-  save(p.about, JSON.stringify({ name, collection, album, issuer }, null, 2), 0o600);
+  save(p.about, JSON.stringify({ name, collection, album, issuer, ownKeys: albumKeys(albumWords(master)) }, null, 2), 0o600);
   // Last, because a folder with a key in it counts as set up.
   save(p.key, JSON.stringify((await createVault(words, passcode)).envelope), 0o600);
   return issuer;
 }
-/** The issuer's words and signing key. */
 export async function unlock(dir, passcode) {
   const envelope = JSON.parse(readOr(paths(dir).key, "null"));
   if (!isStored(envelope)) throw new Error("This folder has no issuer key. Run start first.");
@@ -86,7 +88,10 @@ export async function unlock(dir, passcode) {
   }
   const { secretKey, publicKey } = deriveKey(words, 0);
   if (publicKey !== about(dir).issuer) throw new Error("The key in this folder doesn't match private/issuer.json.");
-  return { words, secretKey };
+  return secretKey;
+}
+export function isMaster(dir, master) {
+  return deriveKey(givingWords(master), 0).publicKey === about(dir).issuer;
 }
 export function about(dir) {
   const text = readOr(paths(dir).about, null);
@@ -158,14 +163,15 @@ export function saveLog(dir, raw) {
 
 /**
  * Works out which cards would be given, and refuses the whole list if any line is wrong.
- * `ownKeys` are the card keys of the issuer's own Album. A card to one of those is self-certified, but the format has no
- * way to say so yet, and it would look like someone else vouched for its holder. So it is refused.
+ * A card to one of the issuer's own Album keys is self-certified, but the format has no way to say so yet, and it would
+ * look like someone else vouched for its holder. So it is refused.
  */
-export function planCards(dir, slug, people, { again = false, ownKeys = new Set() } = {}) {
+export function planCards(dir, slug, people, { again = false } = {}) {
   const definition = currentDesigns(dir).find((item) => slugOf(item) === slug);
   if (!definition) throw new Error('There is no card called "' + slug + '". Make it with design first.');
   if (people.length < 1) throw new Error("Nobody to give a card to.");
   const withdrawn = new Set(withdrawnIds(dir));
+  const ownKeys = new Set(about(dir).ownKeys);
   const has = new Set(givenCards(dir).filter((card) => card.slug === slug && !withdrawn.has(card.id)).map((card) => card.holder));
   const plan = people.map(({ holder, claim }, i) => {
     const where = people.length > 1 ? "Line " + (i + 1) + ": " : "";
