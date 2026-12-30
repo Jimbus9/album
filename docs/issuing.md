@@ -60,7 +60,7 @@ One set of 12 words, on paper, is the master. It signs nothing itself. Two more 
 - An Album already set up with other words has to start again from these. Cards belong to the key they were given to, so they can't move across.
 - The method is BIP-85, path `m/83696968'/39'/0'/12'/n'` (12 English words; n is 0 for your Album and 1 for the issuer), so other tools that follow it give the same words.
 
-**Cards to yourself.** `give` knows the card keys of the Album made this way, and refuses to sign a card to one. Such a card is self-certified, but the card format can't say so yet, and it would look like someone else vouched for you. The tool can't recognise an Album made from any other words, so don't give a card to one of yours.
+**Cards to yourself.** Both know the card keys of the Album made from the same master. A card to one of them is marked self-certified, and says so to everyone who sees it. Neither can recognise an Album made from other words, so don't give a card to one of yours.
 
 ## The folder
 

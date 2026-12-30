@@ -551,7 +551,7 @@ function CardScreen({ views, id, back, checkIssuer, state, update, setNotice }: 
             {card?.selfCertified && (
               <div className="know" style={{ cursor: "default" }}>
                 {Icon.info()}
-                <span className="small"><strong>Self-certified.</strong> The key that signed this card is the key it was given to, so its holder is vouching for themselves. It's worth what you think of their word.</span>
+                <span className="small"><strong>Self-certified.</strong> Whoever signed this card gave it to themselves. Nobody else is vouching for it. It's worth what you think of their word.</span>
               </div>
             )}
             {checks.status === "active" && checks.statusAsOf && (
@@ -790,7 +790,7 @@ function WaitingCard({ view, state, update, go, setNotice }: { view: CardView; s
           </span>
         </div>
       </div>
-      {card.selfCertified && <p className="small"><strong>Self-certified.</strong> The key that signed this card is the key it was given to, so its holder is vouching for themselves.</p>}
+      {card.selfCertified && <p className="small"><strong>Self-certified.</strong> Whoever signed this card gave it to themselves. Nobody else is vouching for it.</p>}
       {unknownIssuer && notYours && <p className="small">It was also given to a key that isn't in this Album, so even once you trust the issuer you can't prove it's yours.</p>}
       <p className="small soft">Until you decide, this card stays out of your Album and no app can see it.</p>
       {unknownIssuer ? (

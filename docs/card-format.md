@@ -10,7 +10,7 @@ A card is two events in Nostr's format (NIP-01), both signed by the same issuer 
 |---|---|---|
 | Kind | `30110` | `8110` |
 | Tags | `["d", <handle>]` | `["p", <holder's card key>]`, `["def", <definition's id>]` |
-| Content (JSON) | `v: 1`, `title` (80), `description` (600), `category`, `issuerName` (60), `collection` (60), `criteria` (1,200), `criteriaVersion` (80); optional `group` (60), `track` (60), `stage` (1 to 99), `artHash` | `v: 1`, `claim` (600), `salt`; optional `evidence`, `expiresAt` (seconds) |
+| Content (JSON) | `v: 1`, `title` (80), `description` (600), `category`, `issuerName` (60), `collection` (60), `criteria` (1,200), `criteriaVersion` (80); optional `group` (60), `track` (60), `stage` (1 to 99), `artHash` | `v: 1`, `claim` (600), `salt`; optional `evidence`, `expiresAt` (seconds), `self` (only ever `true`) |
 
 Numbers in brackets are the most characters allowed. The handle can be up to 64. `artHash` and `evidence` are SHA-256 hashes: the artwork and the evidence don't travel with the card.
 
@@ -66,9 +66,9 @@ Album remembers the last entry it saw and refuses a later log that doesn't inclu
 
 ## Self-certified cards
 
-Anyone can issue, and that includes giving a card to yourself. When the issuer key and the holder key are the same, the card is **self-certified**. Anything that shows the card must say so plainly, and leave it to people to give it the trust the signer has earned.
+Anyone can issue, and that includes giving a card to yourself. The card is **self-certified** when the issuer key and the holder key are the same, or when the award says `self: true`. The issuer signs that mark with the rest of the card, so nobody can add it or take it off afterwards. Anything that shows the card must say so plainly, and leave it to people to give it the trust the signer has earned.
 
-If you certify yourself, sign with the same key you give the card to, so that it shows. Album can't tell when one person uses two keys to look like two people. Only knowing whose key signed the card answers that.
+The mark is for one person who signs with one key and holds cards with another. Album and the card-giving tool add it by themselves when a card goes to an Album made from the same master words. It relies on the issuer being honest: Album can't tell when one person uses two keys to look like two people. Only knowing whose key signed the card answers that.
 
 ## What a valid card doesn't prove
 

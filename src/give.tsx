@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { addDesign, catchUp, countGiven, currentDesigns, giveCard, givenCards, issuerOf, makeGiverBackup, parseGiver, planCard, publicFiles, readGiverBackup, slugOf, stampLog, startGiver, takeStamps, withdrawCard, handleFrom, type Fields, type GivenCard, type Giver, type Person } from "./giving";
+import { addDesign, catchUp, countGiven, currentDesigns, giveCard, givenCards, issuerOf, makeGiverBackup, parseGiver, planCard, publicFiles, readGiverBackup, slugOf, stampLog, startGiver, takeStamps, withdrawCard, handleFrom, type Fields, type GivenCard, type Giver, type Person, type Planned } from "./giving";
 import { albumWords } from "./master";
 import { postFiles } from "./relays";
 import { Scanner, canScan } from "./scan";
@@ -422,11 +422,11 @@ function DesignForm({ from, giver, cancel, onSign }: { from?: StoredEvent; giver
   );
 }
 
-function GiveForm({ definition, issuer, cancel, check, onSign }: { definition: StoredEvent; issuer: string; cancel: () => void; check: (person: Person) => Person; onSign: (plan: Person) => Promise<void> }) {
+function GiveForm({ definition, issuer, cancel, check, onSign }: { definition: StoredEvent; issuer: string; cancel: () => void; check: (person: Person) => Planned; onSign: (plan: Planned) => Promise<void> }) {
   const { title, criteria } = detailsOf(definition);
   const [holder, setHolder] = useState("");
   const [claim, setClaim] = useState("");
-  const [plan, setPlan] = useState<Person | null>(null);
+  const [plan, setPlan] = useState<Planned | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -459,6 +459,12 @@ function GiveForm({ definition, issuer, cancel, check, onSign }: { definition: S
           <div className="col" style={{ gap: 4 }}><span className="k">To the card key</span><span className="mono">{shortNpub(plan.holder)}</span></div>
           <div className="col" style={{ gap: 4 }}><span className="k">Earned by</span><span className="v">{criteria}</span></div>
         </div>
+        {plan.self && (
+          <div className="know" style={{ cursor: "default" }}>
+            {Icon.info()}
+            <span className="small"><strong>This is to your own Album.</strong> The card will say it's self-certified, to everyone who sees it.</span>
+          </div>
+        )}
         <p className="small">You can withdraw a card later, but you can't take it off the public log. The log shows that a {title} card was given, not to whom.</p>
         <Problem text={problem} />
         <button type="button" className="btn" disabled={busy} onClick={sign}>{busy ? "Checking your log, then signing…" : "Sign and give it"}</button>

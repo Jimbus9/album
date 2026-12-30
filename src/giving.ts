@@ -17,6 +17,8 @@ import { cleanWords, deriveKey, openWithWords, sealWithWords, wordsValid } from 
 const PER_ENTRY = 500;
 export type Fields = Pick<CardDefinition, "title" | "description" | "criteria"> & { category: CardCategory };
 export type Person = { holder: string; claim: string };
+/** `self` is set when the card is to the issuer's own Album. */
+export type Planned = Person & { self?: true };
 
 /** A card key as Album shows it (npub…) or as 64 hex characters. */
 export function readKey(text: string): string {
@@ -50,10 +52,9 @@ export function makeDesign(secretKey: string, before: StoredEvent[], issuer: { n
 }
 /**
  * Works out which cards would be given, and refuses the whole list if any line is wrong. `has` is the holders who have
- * this card already. A card to one of the issuer's own Album keys is self-certified, but the format has no way to say so
- * yet, and it would look like someone else vouched for its holder. So it is refused.
+ * this card already. A card to one of the issuer's own Album keys is marked, so that it says it's self-certified.
  */
-export function planAwards(people: Person[], has: Set<string>, ownKeys: Set<string>, again = false): Person[] {
+export function planAwards(people: Person[], has: Set<string>, ownKeys: Set<string>, again = false): Planned[] {
   if (people.length < 1) throw new Error("Nobody to give a card to.");
   const taken = new Set(has);
   return people.map(({ holder, claim }, i) => {
@@ -64,17 +65,16 @@ export function planAwards(people: Person[], has: Set<string>, ownKeys: Set<stri
     } catch (error) {
       throw new Error(where + (error as Error).message);
     }
-    if (ownKeys.has(key)) throw new Error((where ? where + "that" : "That") + " card key is from your own Album. A card you give yourself has to say it's self-certified, and this one couldn't yet. Nothing was signed.");
     if (!claim?.trim()) throw new Error(where + "there is nothing for the card to say.");
     if (taken.has(key) && !again) throw new Error(where + "that person already has this card. Add --again to give another.");
     taken.add(key);
-    return { holder: key, claim: claim.trim() };
+    return { holder: key, claim: claim.trim(), ...(ownKeys.has(key) ? { self: true as const } : {}) };
   });
 }
 /** Signs every card and reads each back, before any is saved, so one that can't be a card stops everything. */
-export function signAwards(secretKey: string, definition: StoredEvent, plan: Person[], now: number): StoredEvent[] {
-  return plan.map(({ holder, claim }) => {
-    const award = issueAward(secretKey, definition, holder, { claim }, now);
+export function signAwards(secretKey: string, definition: StoredEvent, plan: Planned[], now: number): StoredEvent[] {
+  return plan.map(({ holder, claim, self }) => {
+    const award = issueAward(secretKey, definition, holder, { claim, ...(self ? { self } : {}) }, now);
     const read = readCard(definition, award);
     if (!read.ok) throw new Error(read.reason);
     return award;
@@ -174,14 +174,14 @@ export function givenCards(giver: Giver, album: string): GivenCard[] {
   return cards.reverse();
 }
 /** Checks a card before the person is asked to sign it. Throws with the reason if it can't be given. */
-export function planCard(giver: Giver, definition: StoredEvent, person: Person, moreOwnKeys: string[] = []): Person {
+export function planCard(giver: Giver, definition: StoredEvent, person: Person, moreOwnKeys: string[] = []): Planned {
   const gone = new Set(withdrawnIds(giver));
   const same = new Set(giver.designs.filter((item) => slugOf(item) === slugOf(definition)).map((item) => item.id));
   const has = new Set(giver.awards.filter((award) => same.has(defOf(award)) && !gone.has(award.id)).map(holderOf));
   if (has.has(readKey(person.holder))) throw new Error("That person already has this card. Withdraw it first if you want to give it again.");
   return planAwards([person], has, new Set([issuerOf(giver), ...giver.ownKeys, ...moreOwnKeys]))[0];
 }
-export function giveCard(giver: Giver, definition: StoredEvent, plan: Person, now: number): { giver: Giver; id: string } {
+export function giveCard(giver: Giver, definition: StoredEvent, plan: Planned, now: number): { giver: Giver; id: string } {
   const log = logOf(giver);
   if (log && now < log.headCreatedAt) throw new Error(CLOCK_BEHIND);
   const key = secretOf(giver);

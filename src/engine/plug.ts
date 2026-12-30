@@ -18,7 +18,7 @@ export type PlugCard = {
   issuerTier: IssuerTier;
   /** Your label for a trusted issuer, otherwise the name the issuer gives itself. */
   issuerLabel: string;
-  /** The issuer gave this card to its own key: the person is vouching for themselves. */
+  /** The issuer gave this card to themselves: the person is vouching for themselves. */
   selfCertified: boolean;
   status: "active" | "revoked" | "expired" | "unknown";
   awardedAt: number;

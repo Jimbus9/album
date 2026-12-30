@@ -49,6 +49,8 @@ export type AwardClaims = {
   evidence?: string;
   /** Unix seconds. */
   expiresAt?: number;
+  /** The issuer says this card is to themselves, though the two keys differ. */
+  self?: true;
 };
 export type ParsedCard = {
   /** The award event id. Unique per award. */
@@ -60,8 +62,8 @@ export type ParsedCard = {
   issuer: string;
   holder: string;
   /**
-   * The issuer gave this card to its own key. Allowed, but always say so wherever the card is shown.
-   * False doesn't rule it out: the same person could hold both keys.
+   * The issuer gave this card to themselves: the two keys match, or the issuer signed that it is so. Allowed, but always
+   * say so wherever the card is shown. False doesn't rule it out: the same person could hold both keys and not say.
    */
   selfCertified: boolean;
   definition: CardDefinition;
@@ -160,10 +162,12 @@ function readClaims(content: string): AwardClaims | null {
   if (x.evidence !== undefined && !isHex64(x.evidence)) return null;
   if (x.expiresAt !== undefined && (typeof x.expiresAt !== "number" || !Number.isSafeInteger(x.expiresAt) || x.expiresAt < 0))
     return null;
+  if (x.self !== undefined && x.self !== true) return null;
   return {
     claim: x.claim,
     ...(x.evidence !== undefined ? { evidence: x.evidence as string } : {}),
     ...(x.expiresAt !== undefined ? { expiresAt: x.expiresAt as number } : {}),
+    ...(x.self === true ? { self: true as const } : {}),
   };
 }
 
@@ -210,7 +214,7 @@ export function readCard(definition: unknown, award: unknown): CardReadResult {
       slug,
       issuer: award.pubkey,
       holder,
-      selfCertified: holder === award.pubkey,
+      selfCertified: holder === award.pubkey || claims.self === true,
       definition: fields,
       claims,
       awardedAt: award.created_at,

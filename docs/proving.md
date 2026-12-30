@@ -16,7 +16,7 @@ The check passes only if the proof answers a challenge this checker gave out, fo
 ## What the checker must still do
 
 - **Check the issuer key.** A card can call its issuer anything; the key is what counts. Give the check page the issuer's published key and it says whether it matches. Without one, compare it yourself.
-- **Notice a self-certified card.** If the issuer's key is also the holder's, the page says so: nobody else is vouching for it.
+- **Notice a self-certified card.** If the issuer gave the card to themselves, the page says so: nobody else is vouching for it.
 - **Tap Check with the issuer.** The page then asks public Nostr servers for the issuer's log and withdrawn list, and says whether the card is on each. The proof itself doesn't show that. The servers see the checker's internet address and which issuer they asked about, not which card.
 
 ## What the holder gives away

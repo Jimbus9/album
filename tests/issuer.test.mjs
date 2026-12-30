@@ -71,8 +71,8 @@ test("both roles' words come from the master by BIP-85, and the issuer's own Alb
   assert.ok(!ownKeys.includes(desk.about(dir).issuer));
 
   const someone = { holder: generateKey().publicKey, claim: "Theirs." };
-  assert.throws(() => desk.planCards(dir, slug, [someone, { holder: desk.npub(ownKeys[3]), claim: "Mine." }]), /Line 2.*your own Album/);
-  assert.equal(desk.planCards(dir, slug, [someone]).plan.length, 1);
+  const { plan } = desk.planCards(dir, slug, [someone, { holder: desk.npub(ownKeys[3]), claim: "Mine." }]);
+  assert.deepEqual(plan.map((item) => item.self), [undefined, true]);
 });
 
 test("nothing private reaches the public folder", async (t) => {
@@ -211,6 +211,6 @@ test("the command itself: set up, design, give to a list, withdraw, status", (t)
   assert.deepEqual([...shown.text.matchAll(/^ +\d+\. (\w+)$/gm)].map((line) => line[1]).join(" "), albumWords(WORDS));
   assert.ok(!shown.text.includes("leader"));
   const mine = albumKeys(albumWords(WORDS), 1)[0];
-  assert.match(run(["give", dir, "--card", "first-lock", "--to", mine, "--says", "Me.", "--yes", "--no-stamp", "--no-post"], [PASS]).text, /your own Album[^]*Nothing was signed/);
-  assert.match(run(["status", dir]).text, /2 cards in 1 entry, 0 stamped[^]*Withdrawn: 1/);
+  assert.match(run(["give", dir, "--card", "first-lock", "--to", mine, "--says", "Me.", "--yes", "--no-stamp", "--no-post"], [PASS]).text, /to yourself[^]*self-certified[^]*Card signed/);
+  assert.match(run(["status", dir]).text, /3 cards in 2 entries, 0 stamped[^]*Withdrawn: 1/);
 });

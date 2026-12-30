@@ -16,7 +16,7 @@ An app gets, for each card it asked about that the person holds and allows it to
 | `stage` | The card's stage, if it has one. |
 | `issuerTier` | `trusted` (the person trusts this issuer), `unknown` (they let the card in but don't trust the issuer, or stopped trusting it), or `canonical` / `ai-assessed` (issuers built into the card engine; Album has none yet). |
 | `issuerLabel` | The person's name for the issuer. |
-| `selfCertified` | `true` if the issuer gave the card to its own key, so the person is vouching for themselves. Show it, or don't count the card, as suits your app. |
+| `selfCertified` | `true` if the issuer gave the card to themselves, so the person is vouching for themselves. Show it, or don't count the card, as suits your app. |
 | `status` | `active`, `revoked`, `expired` or `unknown` (not yet checked against the issuer's withdrawn list). |
 | `awardedAt` | When it was awarded, in seconds. |
 

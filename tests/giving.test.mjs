@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const g = require("../.test-build/giving.js");
 const { postFiles, fetchCopy } = require("../.test-build/relays.js");
 const { albumKeys, albumWords, givingWords } = require("../.test-build/master.js");
-const { generateKey } = require("../.test-build/engine/protocol.js");
+const { generateKey, readCard } = require("../.test-build/engine/protocol.js");
 const { emptyHolder } = require("../.test-build/engine/schema.js");
 const { addKey, importFile, viewCards } = require("../.test-build/engine/holder.js");
 const { unwrapInput } = require("../.test-build/links.js");
@@ -53,13 +53,22 @@ test("the master is never kept, by Album or by the Give section", async () => {
   for (const kept of [unlocked.vault, giver]) assert.ok(!JSON.stringify(kept).includes(MASTER));
 });
 
-test("a card to a key from the person's own Album is refused", () => {
+test("a card to the person's own Album says it's self-certified, and nobody can take that off", () => {
   const giver = setup();
-  const refused = (key, more) => assert.throws(() => g.planCard(giver, giver.designs[0], { holder: key, claim: "Me." }, more), /your own Album/);
-  refused(albumKeys(albumWords(MASTER))[7]);
-  refused(g.issuerOf(giver));
+  const read = (key, more) => {
+    const plan = g.planCard(giver, giver.designs[0], { holder: key, claim: "Me." }, more);
+    const given = g.giveCard(giver, giver.designs[0], plan, T + 10).giver;
+    return readCard(giver.designs[0], given.awards[0]).card;
+  };
   const older = generateKey().publicKey;
-  refused(older, [older]);
+  for (const card of [read(albumKeys(albumWords(MASTER))[7]), read(g.issuerOf(giver)), read(older, [older])]) {
+    assert.equal(card.selfCertified, true);
+    const award = card.events.award;
+    assert.equal(readCard(giver.designs[0], { ...award, content: award.content.replace(',"self":true', "") }).ok, false);
+  }
+  const other = read(older);
+  assert.equal(other.selfCertified, false);
+  assert.ok(!("self" in other.claims));
 });
 
 test("the Give section opens only with its own passcode, and its backup only with the right words", async () => {

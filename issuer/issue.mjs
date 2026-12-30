@@ -167,7 +167,7 @@ async function give(dir, options) {
   say("\n" + title + " (version " + criteriaVersion + "), to " + (plan.length === 1 ? "one person" : plan.length + " people") + ":");
   for (const { holder, claim } of plan.slice(0, 5)) say("  " + desk.npub(holder).slice(0, 16) + "…  " + claim);
   if (plan.length > 5) say("  and " + (plan.length - 5) + " more");
-  if (plan.some((item) => item.holder === issuer)) say("One of these is the issuer's own key. That card is self-certified, and Album will say so to everyone.");
+  if (plan.some((item) => item.self || item.holder === issuer)) say((plan.length === 1 ? "This" : "One of these") + " is to yourself. That card is self-certified, and will say so to everyone who sees it.");
   if (!options.yes && !(await yes("Sign, and post the log to Nostr? What goes on the log stays there for good. A card can be withdrawn, but not taken off the log."))) return say("Nothing was signed.");
 
   if (!options["no-post"]) await checkNothingNewer(dir, issuer, options);
