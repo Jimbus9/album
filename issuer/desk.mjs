@@ -74,6 +74,7 @@ export async function start(dir, { words, passcode, name, collection, album }) {
   save(p.key, JSON.stringify((await createVault(words, passcode)).envelope), 0o600);
   return issuer;
 }
+/** The issuer's words and signing key. */
 export async function unlock(dir, passcode) {
   const envelope = JSON.parse(readOr(paths(dir).key, "null"));
   if (!isStored(envelope)) throw new Error("This folder has no issuer key. Run start first.");
@@ -85,7 +86,7 @@ export async function unlock(dir, passcode) {
   }
   const { secretKey, publicKey } = deriveKey(words, 0);
   if (publicKey !== about(dir).issuer) throw new Error("The key in this folder doesn't match private/issuer.json.");
-  return secretKey;
+  return { words, secretKey };
 }
 export function about(dir) {
   const text = readOr(paths(dir).about, null);
@@ -155,8 +156,12 @@ export function saveLog(dir, raw) {
   save(paths(dir).head, readIssuanceFile(raw).log.entryIds.at(-1), 0o600);
 }
 
-/** Works out which cards would be given, and refuses the whole list if any line is wrong. */
-export function planCards(dir, slug, people, { again = false } = {}) {
+/**
+ * Works out which cards would be given, and refuses the whole list if any line is wrong.
+ * `ownKeys` are the card keys of the issuer's own Album. A card to one of those is self-certified, but the format has no
+ * way to say so yet, and it would look like someone else vouched for its holder. So it is refused.
+ */
+export function planCards(dir, slug, people, { again = false, ownKeys = new Set() } = {}) {
   const definition = currentDesigns(dir).find((item) => slugOf(item) === slug);
   if (!definition) throw new Error('There is no card called "' + slug + '". Make it with design first.');
   if (people.length < 1) throw new Error("Nobody to give a card to.");
@@ -170,6 +175,7 @@ export function planCards(dir, slug, people, { again = false } = {}) {
     } catch (error) {
       throw new Error(where + error.message);
     }
+    if (ownKeys.has(key)) throw new Error(where + "that card key is from your own Album. A card you give yourself has to say it's self-certified, and this one couldn't yet. Nothing was signed.");
     if (!claim?.trim()) throw new Error(where + "there is nothing for the card to say.");
     if (has.has(key) && !again) throw new Error(where + "that person already has this card. Add --again to give another.");
     has.add(key);

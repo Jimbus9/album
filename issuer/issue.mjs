@@ -6,6 +6,7 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import * as desk from "./desk.mjs";
+import { albumKeys, albumWords } from "./master.mjs";
 import { finishStamp, inBlock, requestStamp } from "./ots.mjs";
 
 /** The issuer's tool. See docs/issuing.md. Run it with: npm run issue -- <what to do> <folder> */
@@ -18,6 +19,7 @@ const ALBUM = "https://jimbus9.github.io/album/";
 const HELP = `Give cards, and keep the public log of every card given.
 
   npm run issue -- start    <folder>    set up: make or type the issuer's 12 words
+  npm run issue -- album    <folder>    show the 12 words for your own Album, made from the issuer's
   npm run issue -- design   <folder>    make a kind of card, or a new version of one
   npm run issue -- give     <folder>    give a card to one person
   npm run issue -- give     <folder> --card <handle> --list people.csv
@@ -72,7 +74,7 @@ async function start(dir) {
   const inside = relative(realpathSync(root), realpathSync(parent));
   if (!inside.startsWith("..") && resolve(inside) !== inside) throw new Error("Choose a folder outside Album's code. That code is public, and this folder will hold a key and people's names for cards.");
 
-  say("The issuer's key comes from 12 words. Whoever has them can give cards as this issuer. Use words made only for this: never a bitcoin wallet's, and not your own Album's.");
+  say("The issuer's key comes from 12 words. Whoever has them can give cards as this issuer. They are the master: your own Album's words are made from them. Use words made only for this, never a bitcoin wallet's or ones already in an Album.");
   let words;
   if (await yes("Make 12 new words now? Say no to type words you already have.")) {
     words = newWords();
@@ -98,7 +100,19 @@ async function start(dir) {
   const collection = (await ask("A name for this set of cards (Enter for the same):", { allowEmpty: true })) || name;
   const issuer = await desk.start(dir, { words, passcode, name, collection, album: ALBUM });
   say("\nReady. The issuer's public key, to publish wherever people know this issuer from:\n" + desk.npub(issuer));
-  say("\nNext: npm run issue -- design <folder>");
+  say("\nFor your own Album's words: npm run issue -- album <folder>");
+  say("To make your first card: npm run issue -- design <folder>");
+}
+
+/** Shows the words for the issuer's own Album. They aren't saved, because the master always gives the same ones. */
+async function album(dir) {
+  const { words } = await unlock(dir);
+  say("\nThese are your own Album's words, made from the issuer's. Anyone who sees them can use your card keys, but can't sign cards as the issuer.");
+  say("In Album on your phone, choose \"I already have recovery words\" and type them in. An Album already set up with other words has to start again, and cards given to its old keys can't move across.\n");
+  albumWords(words).split(" ").forEach((word, i) => say(String(i + 1).padStart(4) + ". " + word));
+  say("\nYou needn't write them down: the issuer's paper brings them back.");
+  await ask("Press Enter when they're in Album, to clear them from this screen.", { allowEmpty: true });
+  if (process.stdout.isTTY) process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
 }
 
 async function unlock(dir) {
@@ -116,7 +130,7 @@ async function design(dir) {
   };
   const before = desk.currentDesigns(dir).some((item) => item.tags[0][1] === desk.handleFrom(fields.title));
   if (before && !(await yes("There is already a card with that name. Make a new version? Cards already given keep the old one."))) return say("Nothing changed.");
-  const { slug, version } = desk.addDesign(dir, await unlock(dir), fields, now());
+  const { slug, version } = desk.addDesign(dir, (await unlock(dir)).secretKey, fields, now());
   say('\nSigned by "' + name + '": ' + fields.title + ", version " + version + ". Its handle is " + slug + ".");
 }
 
@@ -145,7 +159,9 @@ async function give(dir, options) {
   const people = options.list
     ? readList(options.list)
     : [{ holder: options.to ?? (await ask("Their card key, from their Album (npub1…):")), claim: options.says ?? (await ask("What should the card say about them?")) }];
-  const { definition, plan } = desk.planCards(dir, slug, people, { again: options.again });
+  // Unlocked first, because it takes the words to know which card keys are the issuer's own.
+  const { words, secretKey } = await unlock(dir);
+  const { definition, plan } = desk.planCards(dir, slug, people, { again: options.again, ownKeys: albumKeys(words) });
   const { title, criteriaVersion } = JSON.parse(definition.content);
 
   say("\n" + title + " (version " + criteriaVersion + "), to " + (plan.length === 1 ? "one person" : plan.length + " people") + ":");
@@ -154,7 +170,7 @@ async function give(dir, options) {
   if (plan.some((item) => item.holder === issuer)) say("One of these is the issuer's own key. That card is self-certified, and Album will say so to everyone.");
   if (!options.yes && !(await yes("Sign, and post the log to Nostr? What goes on the log stays there for good. A card can be withdrawn, but not taken off the log."))) return say("Nothing was signed.");
 
-  const cards = desk.giveCards(dir, await unlock(dir), { definition, plan }, now());
+  const cards = desk.giveCards(dir, secretKey, { definition, plan }, now());
   say("\n" + (cards.length === 1 ? "Card signed" : cards.length + " cards signed") + " and added to the log.");
   if (cards.length === 1) say("Send this link to the person privately. It carries the whole card:\n\n" + cards[0].link + "\n");
   say("Links and card files are in " + join(dir, "private", "given") + (cards.length > 1 ? ", named:" : "."));
@@ -167,7 +183,7 @@ async function withdraw(dir, options) {
   const card = desk.findCard(dir, options.id ?? (await ask("Which card? Give its file name from private/given, or the start of its id:")));
   say("\n" + card.definition.title + ", given " + new Date(card.awardedAt * 1000).toISOString().slice(0, 10) + ": " + card.claims.claim);
   if (!options.yes && !(await yes("Withdraw it?"))) return say("Nothing changed.");
-  desk.withdraw(dir, await unlock(dir), card.id, now());
+  desk.withdraw(dir, (await unlock(dir)).secretKey, card.id, now());
   say("Withdrawn. It stays on the log.");
   await postAfter(dir, options);
 }
@@ -253,7 +269,7 @@ async function fetchBack(dir, options) {
   say("If the issuer has given cards since the last copy, those won't be in it.");
 }
 
-const COMMANDS = { start, design, give, withdraw, stamp, post, fetch: fetchBack, status };
+const COMMANDS = { start, album, design, give, withdraw, stamp, post, fetch: fetchBack, status };
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,

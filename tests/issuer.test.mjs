@@ -5,7 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { HDKey } from "@scure/bip32";
 import * as desk from "../issuer/desk.mjs";
+import { albumKeys, albumWords, childWords } from "../issuer/master.mjs";
 import { finishStamp, inBlock, pendingIn, requestStamp } from "../issuer/ots.mjs";
 const require = createRequire(import.meta.url);
 const { generateKey } = require("../.test-build/engine/protocol.js");
@@ -13,6 +15,7 @@ const { readIssuanceFile } = require("../.test-build/engine/issuance.js");
 const { emptyHolder } = require("../.test-build/engine/schema.js");
 const { addKey, importFile, viewCards } = require("../.test-build/engine/holder.js");
 const { readStamp } = require("../.test-build/engine/stamp.js");
+const { SCAN, deriveKey, wordsValid } = require("../.test-build/vault.js");
 const { unwrapInput } = require("../.test-build/links.js");
 
 // Every key here is a throwaway. The words are NIP-06's published example.
@@ -25,7 +28,7 @@ async function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), "issuer-"));
   t.after(() => rmSync(dir, { recursive: true }));
   await desk.start(dir, { words: WORDS, passcode: PASS, name: "Synthetic <Issuer>", collection: "C", album: "https://example.invalid/album/" });
-  const key = await desk.unlock(dir, PASS);
+  const { secretKey: key } = await desk.unlock(dir, PASS);
   const { slug } = desk.addDesign(dir, key, FIELDS, T);
   const give = (people, at, options) => desk.giveCards(dir, key, desk.planCards(dir, slug, people, options), at);
   return { dir, key, slug, give, p: desk.paths(dir) };
@@ -49,6 +52,26 @@ test("a card from the tool opens in Album, on the log and not withdrawn", async 
   assert.equal(desk.readLog(dir).log.awards.size, 2, "a withdrawn card stays on the log");
   assert.throws(() => desk.withdraw(dir, key, card.id, T + 60), /already/);
   assert.match(readFileSync(p.page, "utf8"), /2 given, 1 since withdrawn/);
+});
+
+test("the issuer's own Album words come from the master by BIP-85, and its card keys are recognised", async (t) => {
+  // BIP-85's published example for 12 English words.
+  const example = "xprv9s21ZrQH143K2LBWUUQRFXhucrQqBpKdRRxNVq2zBqsx8HVqFk2uYo8kmbaLLHRdqtQpUm98uKfu3vca1LqdGhUtyoFnCNkfmXRyPXLjbKb";
+  assert.equal(childWords(HDKey.fromExtendedKey(example)), "girl mad pet galaxy egg matter matrix prison refuse sense ordinary nose");
+  const words = albumWords(WORDS);
+  assert.ok(wordsValid(words));
+  assert.notEqual(words, WORDS);
+
+  // The same keys Album itself makes from those words, and never the issuer's.
+  const ownKeys = albumKeys(WORDS);
+  assert.equal(ownKeys.size, SCAN);
+  for (const n of [0, 1, SCAN - 1]) assert.equal([...ownKeys][n], deriveKey(words, n).publicKey);
+  const { dir, slug } = await setup(t);
+  assert.ok(!ownKeys.has(desk.about(dir).issuer));
+
+  const someone = { holder: generateKey().publicKey, claim: "Theirs." };
+  assert.throws(() => desk.planCards(dir, slug, [someone, { holder: desk.npub([...ownKeys][3]), claim: "Mine." }], { ownKeys }), /Line 2.*your own Album/);
+  assert.equal(desk.planCards(dir, slug, [someone], { ownKeys }).plan.length, 1);
 });
 
 test("nothing private reaches the public folder", async (t) => {
@@ -174,13 +197,19 @@ test("the command itself: set up, design, give to a list, withdraw, status", (t)
   assert.equal(run(["design", dir], ["First Lock", "D", "C", "yes", PASS]).code, 0);
   const list = join(base, "people.csv");
   writeFileSync(list, "# key, says\n" + desk.npub(generateKey().publicKey) + ",Said, with a comma\r\n\n" + generateKey().publicKey + '\t"Quoted ""words"""\n');
-  const gave = run(["give", dir, "--card", "first-lock", "--list", list, "--no-stamp", "--no-post"], ["yes", PASS]);
+  const gave = run(["give", dir, "--card", "first-lock", "--list", list, "--no-stamp", "--no-post"], [PASS, "yes"]);
   assert.equal(gave.code, 0, gave.text);
   const cards = desk.givenCards(dir);
   assert.deepEqual(cards.map((card) => card.claims.claim).sort(), ['Quoted "words"', "Said, with a comma"]);
   assert.equal(readIssuanceFile(readFileSync(desk.paths(dir).log, "utf8")).log.awards.size, 2);
   assert.equal(run(["withdraw", dir, "--id", cards[0].id.slice(0, 16), "--no-post"], ["yes", PASS]).code, 0);
-  const self = run(["give", dir, "--to", desk.about(dir).issuer, "--says", "Me."], ["no"]);
+  const self = run(["give", dir, "--to", desk.about(dir).issuer, "--says", "Me."], [PASS, "no"]);
   assert.match(self.text, /self-certified[^]*Nothing was signed/);
+  const shown = run(["album", dir], [PASS, ""]);
+  assert.equal(shown.code, 0, shown.text);
+  assert.deepEqual([...shown.text.matchAll(/^ +\d+\. (\w+)$/gm)].map((line) => line[1]).join(" "), albumWords(WORDS));
+  assert.ok(!shown.text.includes("leader"));
+  const mine = [...albumKeys(WORDS, 1)][0];
+  assert.match(run(["give", dir, "--card", "first-lock", "--to", mine, "--says", "Me.", "--yes", "--no-stamp", "--no-post"], [PASS]).text, /your own Album[^]*Nothing was signed/);
   assert.match(run(["status", dir]).text, /2 cards in 1 entry, 0 stamped[^]*Withdrawn: 1/);
 });
