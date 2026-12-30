@@ -1,43 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { relays } from "./fake-relays.mjs";
 const require = createRequire(import.meta.url);
 const { fetchCopy, postFiles: post } = require("../.test-build/relays.js");
 const { createDefinition, createRevocationList, generateKey, issueAward } = require("../.test-build/engine/protocol.js");
 const { addStamp, extendIssuanceLog, readIssuanceFile } = require("../.test-build/engine/issuance.js");
 
 const T = 1_767_268_800;
-/** A relay in memory: small pages, and only the newest of each addressable event, as real ones do. */
-function relays(stores, { refuse = false } = {}) {
-  return class extends EventTarget {
-    constructor(url) {
-      super();
-      this.store = stores[url];
-      setTimeout(() => this.dispatchEvent(new Event(this.store ? "open" : "error")));
-    }
-    say(...message) {
-      setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) })));
-    }
-    send(text) {
-      const [type, a, filter] = JSON.parse(text);
-      if (type === "EVENT") {
-        if (refuse) return this.say("OK", a.id, false, "blocked: no");
-        const handle = (event) => (event.kind >= 30000 ? event.kind + event.pubkey + event.tags[0][1] : event.id);
-        const old = this.store.findIndex((event) => handle(event) === handle(a));
-        if (old >= 0) this.store.splice(old, 1);
-        this.store.push(a);
-        this.say("OK", a.id, true, "");
-      } else if (type === "REQ") {
-        const match = this.store
-          .filter((e) => filter.kinds.includes(e.kind) && (!filter.authors || filter.authors.includes(e.pubkey)) && (!filter["#e"] || filter["#e"].includes(e.tags[0][1])) && e.created_at <= (filter.until ?? Infinity))
-          .sort((x, y) => y.created_at - x.created_at);
-        for (const event of match.slice(0, 3)) this.say("EVENT", a, event);
-        this.say("EOSE", a);
-      }
-    }
-    close() {}
-  };
-}
 function stampFor(digest) {
   const head = Buffer.from("004f70656e54696d657374616d7073000050726f6f6600bf89e2e884e892940108", "hex");
   return Buffer.concat([head, Buffer.from(digest, "hex"), Buffer.from("000588960d73d7190103fbf736", "hex")]).toString("base64");

@@ -11,7 +11,9 @@ Cards are issuer-signed Nostr-format events. The format is written down in [docs
 - Every card's signature is checked each time it is shown.
 - Cards from an issuer you haven't trusted, or given to a key that isn't yours, wait until you decide.
 - Decks by issuer; card front and back; withdrawn-card lists.
-- **Recovery words.** On first open Album makes 12 words (or takes yours). Every card key comes from them by NIP-06 (card key n = account n), so the words alone bring every key back. After a restore, a card arriving for one of those keys is recognised and its key re-made.
+- **Master words.** On first open Album makes 12 words (or takes yours) for paper, and never saves them. It keeps a second 12, made from them by BIP-85. Every card key comes from those by NIP-06 (card key n = account n), so the paper alone brings every key back. Setting up works offline.
+- **Giving cards.** A separate section with its own words from the same master, its own passcode and its own backup. See [docs/issuing.md](docs/issuing.md).
+- **After a restore**, a card arriving for one of those keys is recognised and its key re-made.
 - **The Crowdlock app's word practices.** The paper copy is checked every word, one at a time, with suggestions from the standard word list (never from the words). Boxes that take words turn off autocomplete, autocorrect and spellcheck. Words show only while being made and, after that, behind an unlock. A web app can't block screenshots the way the Crowdlock app does, so those screens say so.
 - **Fingerprint or face.** Optional, through a passkey and the WebAuthn PRF extension. The vault's data key is wrapped twice: by the passcode and by the passkey; either opens it. On Android, Google Password Manager keeps the passkey and may sync it to the person's other devices; the app says so.
 - **Passcode.** The cards, keys and words are stored encrypted with it (PBKDF2-SHA256, 600,000 rounds, then AES-256-GCM, from the browser's WebCrypto). Album locks after five minutes out of sight. Forgot the passcode: start again from the words.

@@ -6,12 +6,12 @@ import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import * as desk from "./desk.mjs";
-import { finishStamp, inBlock, requestStamp } from "./ots.mjs";
 
 /** The issuer's tool. See docs/issuing.md. Run it with: npm run issue -- <what to do> <folder> */
 const require = createRequire(import.meta.url);
-const { RELAYS, fetchCopy, postFiles } = require("../.test-build/relays.js");
+const { RELAYS, fetchCopy, gather, postFiles } = require("../.test-build/relays.js");
 const { cleanWords, newWords, wordsValid } = require("../.test-build/vault.js");
+const { finishStamp, inBlock, requestStamp } = require("../.test-build/ots.js");
 const { albumWords } = require("../.test-build/master.js");
 const { addStamp } = require("../.test-build/engine/issuance.js");
 
@@ -170,6 +170,7 @@ async function give(dir, options) {
   if (plan.some((item) => item.holder === issuer)) say("One of these is the issuer's own key. That card is self-certified, and Album will say so to everyone.");
   if (!options.yes && !(await yes("Sign, and post the log to Nostr? What goes on the log stays there for good. A card can be withdrawn, but not taken off the log."))) return say("Nothing was signed.");
 
+  if (!options["no-post"]) await checkNothingNewer(dir, issuer, options);
   const cards = desk.giveCards(dir, await unlock(dir), { definition, plan }, now());
   say("\n" + (cards.length === 1 ? "Card signed" : cards.length + " cards signed") + " and added to the log.");
   if (cards.length === 1) say("Send this link to the person privately. It carries the whole card:\n\n" + cards[0].link + "\n");
@@ -177,6 +178,14 @@ async function give(dir, options) {
   if (cards.length > 1) for (const card of cards) say("  " + card.name + "  " + desk.npub(card.holder).slice(0, 16) + "…  " + card.claim.slice(0, 60));
   if (!options["no-stamp"]) await stamp(dir);
   await postAfter(dir, options);
+}
+
+/** The same issuer may also give cards from Album. Two logs that don't follow on would both be refused, so stop first. */
+async function checkNothingNewer(dir, issuer, options) {
+  const { events, reached, asked } = await gather(issuer, relaysFrom(options));
+  if (reached * 2 <= asked) throw new Error("Only " + reached + " of " + asked + " Nostr servers answered, so your log can't be checked. Nothing was signed. Try later, or add --no-post if this folder is the only place you give cards.");
+  const known = new Set(desk.readLog(dir).log?.entryIds);
+  if (events.some((event) => event.kind === 8111 && !known.has(event.id))) throw new Error("Cards have been given as this issuer from somewhere else, such as Album. Nothing was signed. Keep giving them from there.");
 }
 
 async function withdraw(dir, options) {

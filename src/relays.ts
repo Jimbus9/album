@@ -14,7 +14,7 @@ import { readStamp } from "./engine/stamp";
  */
 /** Chosen for how long they keep records like these. See docs/issuing.md before changing them. */
 export const RELAYS = ["wss://relay.ditto.pub", "wss://nos.lol", "wss://relay.nostr.net"];
-type SocketClass = new (url: string) => WebSocket;
+export type SocketClass = new (url: string) => WebSocket;
 type Filter = { kinds: number[]; authors?: string[]; "#e"?: string[] };
 type Relay = { ready: Promise<void>; send: (event: StoredEvent) => Promise<void>; find: (filter: Filter) => Promise<StoredEvent[]>; close: () => void };
 type Waiting = { done: () => void; fail: (error: Error) => void; onEvent?: (event: unknown) => void };
@@ -166,8 +166,8 @@ export async function postFiles(files: PublicFiles, relays = RELAYS, Socket: Soc
   );
 }
 
-/** Puts an issuer's public files back together from whatever the relays still have. Any relay may be missing some. */
-export async function fetchCopy(issuer: string, relays = RELAYS, Socket: SocketClass = WebSocket): Promise<IssuerCopy> {
+/** Everything the relays have from one issuer, with finished date stamps for its log. */
+export async function gather(issuer: string, relays = RELAYS, Socket: SocketClass = WebSocket): Promise<{ events: StoredEvent[]; reached: number; asked: number }> {
   if (!isHex64(issuer)) throw new Error("Invalid key.");
   const all = new Map<string, StoredEvent>();
   let reached = 0;
@@ -182,19 +182,27 @@ export async function fetchCopy(issuer: string, relays = RELAYS, Socket: SocketC
     ),
   );
   if (reached < 1) throw new Error("None of the Nostr servers could be reached. Try again later.");
-  const events = [...all.values()];
+  return { events: [...all.values()], reached, asked: relays.length };
+}
+/** Puts an issuer's public files back together from whatever the relays still have. Any relay may be missing some. */
+export async function fetchCopy(issuer: string, relays = RELAYS, Socket: SocketClass = WebSocket): Promise<IssuerCopy> {
+  const { events, reached, asked } = await gather(issuer, relays, Socket);
+  return { ...assemble(events), reached, asked };
+}
+/** Orders the log's entries and checks that none is missing or signed twice over. */
+export function assemble(events: StoredEvent[]): Omit<IssuerCopy, "reached" | "asked"> {
   const entries = events.filter((event) => event.kind === ISSUANCE_KIND);
   if (entries.length < 1) throw new Error("The Nostr servers have no log from this issuer.");
 
   const after = new Map<string, StoredEvent>();
-  for (const entry of entries) {
+  for (const entry of new Map(entries.map((item) => [item.id, item])).values()) {
     const before = entry.tags[0]?.[1] ?? "start";
     if (after.has(before)) throw new Error("This issuer has signed two different versions of its log. Ask them why before you rely on their cards.");
     after.set(before, entry);
   }
   const chain: StoredEvent[] = [];
   for (let next = after.get("start"); next; next = after.get(next.id)) chain.push(next);
-  if (chain.length < entries.length) throw new Error("The Nostr servers have only part of this issuer's log. Some entries are missing.");
+  if (chain.length < after.size) throw new Error("The Nostr servers have only part of this issuer's log. Some entries are missing.");
   const stampOf = new Map(events.filter((event) => event.kind === STAMP_KIND).map((event) => [stampedId(event), event.content]));
   const log = JSON.stringify({ format: ISSUANCE_FORMAT, version: 1, entries: chain.map((entry) => ({ entry, ...(stampOf.has(entry.id) ? { stamp: stampOf.get(entry.id) } : {}) })) });
   const read = readIssuanceFile(log);
@@ -203,5 +211,5 @@ export async function fetchCopy(issuer: string, relays = RELAYS, Socket: SocketC
   const lists = events.filter((event) => event.kind === REVOCATION_KIND).sort((a, b) => b.created_at - a.created_at);
   const withdrawn = lists.map((list) => JSON.stringify({ format: REVOCATION_FORMAT, version: 1, list })).find((text) => readRevocationFile(text).ok) ?? null;
   const definitions = events.filter((event) => event.kind === DEFINITION_KIND && read.log.counts.has(event.id)).sort((a, b) => a.created_at - b.created_at);
-  return { log, withdrawn, definitions, cards: read.log.awards.size, entries: chain.length, reached, asked: relays.length };
+  return { log, withdrawn, definitions, cards: read.log.awards.size, entries: chain.length };
 }

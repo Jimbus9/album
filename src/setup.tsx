@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HolderState } from "./engine/schema";
 import { WORDS, addPasskey, cleanWords, createVault, lockVault, newWords, unlockVault, unlockWithPasskey, wordsValid, type Stored, type Unlocked } from "./vault";
 import { makePasskey, passkeysPossible, usePasskey } from "./passkey";
+import { albumWords } from "./master";
 import { Icon } from "./ui";
 
 const MIN_PASSCODE = 6;
@@ -40,7 +41,7 @@ export function CheckEveryWord({ words, onDone, onShowAgain }: { words: string; 
   return (
     <>
       <h1 className="h1 sm">Check your paper</h1>
-      <p className="small">Type each word from what you wrote down. Every word is checked: one wrong word and the paper wouldn't bring your card keys back.</p>
+      <p className="small">Type each word from what you wrote down. Every word is checked: one wrong word and the paper wouldn't bring anything back.</p>
       <form className="field" onSubmit={(event) => { event.preventDefault(); if (typed.trim()) accept(typed); }}>
         <label htmlFor="checkword">Word {i + 1} of {list.length}</label>
         <input id="checkword" ref={box} className="input" {...SECRET_WORDS} autoFocus value={typed} onChange={(event) => { setTyped(event.target.value); setWrong(false); }} />
@@ -92,8 +93,10 @@ export function WordsInput({ id, value, onChange }: { id: string; value: string;
 
 /** First run: make or type the recovery words, choose a passcode, then the fingerprint or face if the phone can. */
 export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (unlocked: Unlocked, envelope: Stored) => void }) {
-  const [step, setStep] = useState<"choose" | "show" | "check" | "restore" | "passcode" | "passkey">("choose");
+  const [step, setStep] = useState<"choose" | "show" | "check" | "restore" | "which" | "passcode" | "passkey">("choose");
   const [words, setWords] = useState("");
+  /** Whether `words` is a master set. A master is held only while this screen is open: Album saves words made from it. */
+  const [isMaster, setIsMaster] = useState(true);
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [pass, setPass] = useState("");
@@ -106,7 +109,7 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
     setProblem(null);
     setWords(cleanWords(typed));
     setTyped("");
-    setStep("passcode");
+    setStep("which");
   };
   const finish = async () => {
     if (pass.length < MIN_PASSCODE) return setProblem("Use at least " + MIN_PASSCODE + " characters.");
@@ -114,7 +117,7 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
     setProblem(null);
     setBusy(true);
     try {
-      const result = await createVault(words, pass, carry);
+      const result = await createVault(isMaster ? albumWords(words) : words, pass, carry, isMaster);
       setWords("");
       setPass("");
       setAgain("");
@@ -146,15 +149,16 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
           <h1 className="h1">Album</h1>
           <p style={{ fontSize: 17 }}>A wallet for signed cards. Your cards stay on this phone.</p>
           <div className="panel">
-            <h2 className="h3">First, your recovery words</h2>
-            <p className="small">Album makes 12 words. Every card key comes from them, so the words prove your cards are yours, on any phone, for good. Write them on paper and keep them safe.</p>
+            <h2 className="h3">First, your 12 master words</h2>
+            <p className="small">Album makes 12 words for you to write on paper. Everything else is made from them: this Album's keys and, if you ever give cards, a separate key for that.</p>
+            <p className="small">Album shows them once and doesn't save them. It keeps only the words it makes from them, locked on this phone. This works with the internet off.</p>
             <p className="small">Use new words for this. Never your bitcoin wallet's words.</p>
           </div>
-          <button type="button" className="btn" onClick={() => { setWords(newWords()); setStep("show"); }}>
-            Make my recovery words
+          <button type="button" className="btn" onClick={() => { setWords(newWords()); setIsMaster(true); setStep("show"); }}>
+            Make my master words
           </button>
           <button type="button" className="btn second" onClick={() => { setProblem(null); setStep("restore"); }}>
-            I already have recovery words
+            I already have words
           </button>
         </>
       )}
@@ -162,8 +166,8 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
       {step === "show" && (
         <>
           <h1 className="h1 sm">Write these down</h1>
-          <p className="small">On paper, in order, and keep the paper safe. Anyone with these words can make your card keys. Lose them and your phone, and your cards can never be proved yours again.</p>
-          <ol className="words" aria-label="Your recovery words">
+          <p className="small">On paper, headed "master words", in order, and keep the paper safe. Anyone with these words can use your cards, and give cards as you. Lose them and your phone, and your cards can never be proved yours again.</p>
+          <ol className="words" aria-label="Your master words">
             {words.split(" ").map((word, index) => (
               <li key={index}>{word}</li>
             ))}
@@ -179,10 +183,10 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
 
       {step === "restore" && (
         <>
-          <h1 className="h1 sm">Type your recovery words</h1>
+          <h1 className="h1 sm">Type your words</h1>
           <p className="small">All 12, in order, with spaces between.</p>
           <div className="field">
-            <label htmlFor="restore">Recovery words</label>
+            <label htmlFor="restore">Your 12 words</label>
             <WordsInput id="restore" value={typed} onChange={(text) => { setTyped(text); setProblem(null); }} />
           </div>
           {problem && <p className="small" style={{ color: "#A3111D" }} role="alert">{problem}</p>}
@@ -193,6 +197,21 @@ export function SetupScreen({ carry, onDone }: { carry: HolderState; onDone: (un
             Back
           </button>
           <NoScreenshotsNote />
+        </>
+      )}
+
+      {step === "which" && (
+        <>
+          <h1 className="h1 sm">Which words are these?</h1>
+          <p className="small">Album can't tell from the words, and the wrong choice gives you different card keys.</p>
+          <button type="button" className="btn" onClick={() => { setIsMaster(true); setStep("passcode"); }}>
+            My master words
+          </button>
+          <p className="small">The paper says master, or you made them in Album after 30 December 2026.</p>
+          <button type="button" className="btn second" onClick={() => { setIsMaster(false); setStep("passcode"); }}>
+            One Album's own words
+          </button>
+          <p className="small">You made them in Album before then, or the card-giving tool on a computer showed them to you.</p>
         </>
       )}
 

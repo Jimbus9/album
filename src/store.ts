@@ -1,14 +1,16 @@
 import { parseHolder, type HolderState } from "./engine/schema";
-import { isStored, type Stored as Sealed } from "./vault";
+import { isStored, type Box, type Stored as Sealed } from "./vault";
 
 /**
- * Album keeps one record on this device, in IndexedDB: the encrypted vault (see vault.ts).
+ * Album keeps the encrypted vault on this device, in IndexedDB (see vault.ts), and beside it the encrypted Give section, if
+ * the person gives cards (see giving.ts).
  * Builds from before the recovery words kept the holder state there unencrypted; that is read once and
  * carried into the new vault, then overwritten.
  */
 const DB = "album";
 const STORE = "holder";
 const KEY = "state";
+const GIVING = "giving";
 
 /** Thrown when this browser gives Album no storage at all (some embedded previews). Album then runs for this visit only. */
 export class NoStorage extends Error {}
@@ -43,11 +45,29 @@ export async function loadStored(): Promise<Stored> {
   return { kind: "legacy", holder: parseHolder(raw) };
 }
 
-export async function saveEnvelope(envelope: Sealed): Promise<void> {
+export const saveEnvelope = (envelope: Sealed) => put(KEY, envelope);
+/** The Give section, locked with its own passcode and kept beside the vault. Null when it isn't set up. */
+export async function loadGiving(): Promise<Box | null> {
+  const db = await open();
+  const raw = await new Promise<unknown>((resolve, reject) => {
+    const request = db.transaction(STORE, "readonly").objectStore(STORE).get(GIVING);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  if (raw === undefined) return null;
+  if (!isStored(raw) || raw.v !== 2) throw new Error("Album can't read its Give section.");
+  return raw;
+}
+export const saveGiving = (box: Box) => put(GIVING, box);
+export const forgetGiving = () => put(GIVING, undefined);
+
+async function put(key: string, value: unknown): Promise<void> {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(envelope, KEY);
+    if (value === undefined) tx.objectStore(STORE).delete(key);
+    else tx.objectStore(STORE).put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

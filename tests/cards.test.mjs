@@ -293,8 +293,15 @@ test("only the look-up someone taps for reaches the network, and cards grant no 
   assert.ok(files.length >= 4);
   const relays = path.join("src", "relays.ts");
   const users = files.filter((file) => /from "\.+\/(?:.*\/)?relays"/.test(fs.readFileSync(file, "utf8")));
-  assert.deepEqual(users.sort(), [path.join("src", "App.tsx"), path.join("src", "check.tsx")], "the card engine never uses relays.ts");
-  for (const file of files.filter((name) => name !== relays)) {
+  assert.deepEqual(users.sort(), ["App.tsx", "check.tsx", "give.tsx", "giving.ts"].map((name) => path.join("src", name)), "the card engine never uses relays.ts");
+  // Giving cards posts the log and asks for date stamps. Only the Give screen can start that, and only from a tap.
+  const giving = path.join("src", "giving.ts");
+  const give = path.join("src", "give.tsx");
+  const importing = (name) => files.filter((file) => new RegExp('from "\\./' + name + '"').test(fs.readFileSync(file, "utf8")));
+  assert.deepEqual(importing("ots"), [giving]);
+  assert.deepEqual(importing("giving"), [give]);
+  assert.equal((fs.readFileSync(give, "utf8").match(/postFiles\(/g) ?? []).length, 1);
+  for (const file of files.filter((name) => ![relays, giving, give].includes(name))) {
     const source = fs.readFileSync(file, "utf8");
     assert.doesNotMatch(source, /postFiles/, file + " may post something");
     assert.equal((source.match(/fetchCopy\(/g) ?? []).length, users.includes(file) ? 1 : 0, file + " looks things up in one place only");

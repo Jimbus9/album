@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import * as desk from "../issuer/desk.mjs";
-import { finishStamp, inBlock, pendingIn, requestStamp } from "../issuer/ots.mjs";
 const require = createRequire(import.meta.url);
 const { generateKey } = require("../.test-build/engine/protocol.js");
 const { readIssuanceFile } = require("../.test-build/engine/issuance.js");
 const { emptyHolder } = require("../.test-build/engine/schema.js");
 const { addKey, importFile, viewCards } = require("../.test-build/engine/holder.js");
+const { finishStamp, inBlock, pendingIn, requestStamp } = require("../.test-build/ots.js");
 const { readStamp } = require("../.test-build/engine/stamp.js");
 const { HDKey } = require("@scure/bip32");
 const { albumKeys, albumWords, childWords, givingWords } = require("../.test-build/master.js");
@@ -153,7 +153,7 @@ test("stamps are asked for, finished, and checked against the block", async () =
   const calendar = async (url, options) => {
     asked.push(url);
     if (url.startsWith("https://b.pool")) throw new Error("down");
-    assert.equal(options.body.toString("hex"), digest);
+    assert.equal(Buffer.from(options.body).toString("hex"), digest);
     return reply(Buffer.concat([Buffer.from([0xf0, 1, url.length, 0x08]), pendingAt(url.includes("eternity") ? "https://evil.example" : alice)]));
   };
   const waiting = await requestStamp(digest, calendar);

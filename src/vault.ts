@@ -13,7 +13,14 @@ import { addKey } from "./engine/holder";
  * (PBKDF2-SHA256, then AES-256-GCM, both from the browser's WebCrypto). Backup files are encrypted with a key
  * worked out from the words, so the words alone open a backup.
  */
-export type Vault = { v: 1; words: string; nextIndex: number; holder: HolderState };
+export type Vault = {
+  v: 1;
+  words: string;
+  /** The words were worked out from a master set (see master.ts), which isn't kept. */
+  fromMaster?: true;
+  nextIndex: number;
+  holder: HolderState;
+};
 export type Envelope = { v: 1; kdf: "pbkdf2-sha256"; iterations: number; salt: string; iv: string; data: string };
 
 export const WORDS = wordlist;
@@ -63,9 +70,9 @@ async function passcodeKey(passcode: string, salt: Uint8Array<ArrayBuffer>, iter
   const base = await crypto.subtle.importKey("raw", encoder.encode(passcode), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-async function wordsKey(words: string): Promise<CryptoKey> {
+async function wordsKey(words: string, label = "album-backup-v1"): Promise<CryptoKey> {
   // A key for backups only, kept apart from every card key by its own label.
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode("album-backup-v1\n" + cleanWords(words)));
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(label + "\n" + cleanWords(words)));
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 async function seal(key: CryptoKey, plain: unknown): Promise<{ iv: string; data: string }> {
@@ -78,11 +85,35 @@ async function open(key: CryptoKey, iv: string, data: string): Promise<unknown> 
   return JSON.parse(decoder.decode(plain));
 }
 
+export async function sealWithWords(words: string, label: string, plain: unknown): Promise<{ iv: string; data: string }> {
+  return seal(await wordsKey(words, label), plain);
+}
+export async function openWithWords(words: string, label: string, iv: string, data: string): Promise<unknown> {
+  return open(await wordsKey(words, label), iv, data);
+}
+
+/** Something else kept on this device under a passcode of its own: the Give section. Locked the same way as the vault. */
+export type Box = { v: 2; iv: string; data: string; passcode: PasscodeWrap };
+export type BoxKey = { dataKey: Uint8Array<ArrayBuffer>; passcode: PasscodeWrap };
+export async function newBoxKey(passcode: string): Promise<BoxKey> {
+  const dataKey = random(32);
+  return { dataKey, passcode: await passcodeWrap(passcode, dataKey) };
+}
+export async function sealBox(key: BoxKey, plain: unknown): Promise<Box> {
+  return { v: 2, ...(await seal(await aesKey(key.dataKey), plain)), passcode: key.passcode };
+}
+/** A wrong passcode throws. */
+export async function openBox(box: Box, passcode: string): Promise<{ key: BoxKey; plain: unknown }> {
+  const w = box.passcode;
+  const dataKey = await unwrap(await passcodeKey(passcode, unb64(w.salt), w.iterations), w);
+  return { key: { dataKey, passcode: w }, plain: await open(await aesKey(dataKey), box.iv, box.data) };
+}
+
 function parseVault(x: unknown): Vault {
   const v = x as Partial<Vault> | null;
   if (!v || v.v !== 1 || typeof v.words !== "string" || !wordsValid(v.words) || !Number.isSafeInteger(v.nextIndex) || (v.nextIndex as number) < 0)
     throw new Error("Invalid vault.");
-  return { v: 1, words: v.words, nextIndex: v.nextIndex as number, holder: parseHolder(v.holder) };
+  return { v: 1, words: v.words, ...(v.fromMaster === true ? { fromMaster: true as const } : {}), nextIndex: v.nextIndex as number, holder: parseHolder(v.holder) };
 }
 
 /**
@@ -118,9 +149,9 @@ async function passkeyKey(prfOutput: Uint8Array<ArrayBuffer>): Promise<CryptoKey
 }
 
 /** Makes a new vault from words and a passcode. `holder` carries over cards from before the words existed. */
-export async function createVault(words: string, passcode: string, holder: HolderState = emptyHolder): Promise<{ unlocked: Unlocked; envelope: EnvelopeV2 }> {
+export async function createVault(words: string, passcode: string, holder: HolderState = emptyHolder, fromMaster = false): Promise<{ unlocked: Unlocked; envelope: EnvelopeV2 }> {
   const dataKey = random(32);
-  const vault: Vault = { v: 1, words: cleanWords(words), nextIndex: 0, holder };
+  const vault: Vault = { v: 1, words: cleanWords(words), ...(fromMaster ? { fromMaster: true as const } : {}), nextIndex: 0, holder };
   const unlocked: Unlocked = { vault, dataKey, passcode: await passcodeWrap(passcode, dataKey) };
   return { unlocked, envelope: await lockVault(unlocked) };
 }

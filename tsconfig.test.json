@@ -37,6 +37,8 @@
     "src/bridge.ts",
     "src/prove.ts",
     "src/relays.ts",
-    "src/master.ts"
+    "src/master.ts",
+    "src/ots.ts",
+    "src/giving.ts"
   ]
 }

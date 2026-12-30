@@ -10,15 +10,15 @@ import { renderPage } from "./page.mjs";
  *   public/    publish all of it: the issuing log, the withdrawn list, the designs of cards given, and a page showing them
  */
 const require = createRequire(import.meta.url);
-const { createDefinition, createRevocationList, issueAward, packCard, publicKeyOf, readCard, readCardFile, readRevocationFile } = require("../.test-build/engine/protocol.js");
-const { extendIssuanceLog, readIssuanceFile } = require("../.test-build/engine/issuance.js");
+const { createRevocationList, packCard, readCardFile, readRevocationFile } = require("../.test-build/engine/protocol.js");
+const { readIssuanceFile } = require("../.test-build/engine/issuance.js");
 const { createVault, deriveKey, isStored, unlockVault } = require("../.test-build/vault.js");
 const { albumKeys, albumWords, givingWords } = require("../.test-build/master.js");
+const { CLOCK_BEHIND, currentDesigns: current, handleFrom, logAwards, makeDesign, planAwards, readKey, signAwards, slugOf } = require("../.test-build/giving.js");
 const { cardLink } = require("../.test-build/links.js");
 const { nip19 } = require("nostr-tools");
 
-/** The format allows 2,000, but many Nostr relays refuse an event that big. */
-const PER_ENTRY = 500;
+export { handleFrom, readKey };
 export const npub = (key) => nip19.npubEncode(key);
 
 export function paths(dir) {
@@ -40,23 +40,6 @@ export function save(file, text, mode = 0o644) {
   renameSync(file + ".new", file);
 }
 const readOr = (file, other) => (existsSync(file) ? readFileSync(file, "utf8") : other);
-
-/** A card key as Album shows it (npub…) or as 64 hex characters. */
-export function readKey(text) {
-  const input = text.trim();
-  if (/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
-  try {
-    const decoded = nip19.decode(input);
-    if (decoded.type === "npub") return decoded.data;
-  } catch {
-    // Not a key.
-  }
-  // Not repeated back: someone may have pasted a secret by mistake.
-  throw new Error("That isn't a card key. It should start with npub1.");
-}
-export function handleFrom(title) {
-  return title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
-}
 
 /** Keeps only the words for giving cards, worked out from the master. The master itself is never saved. */
 export async function start(dir, { master, passcode, name, collection, album }) {
@@ -99,22 +82,16 @@ export function about(dir) {
   return JSON.parse(text);
 }
 
-const slugOf = (definition) => definition.tags[0][1];
 /** Every design signed so far, oldest first. The last with a given handle is the one in use. */
 export function designs(dir) {
   return JSON.parse(readOr(paths(dir).designs, "[]"));
 }
 export function currentDesigns(dir) {
-  return [...new Map(designs(dir).map((item) => [slugOf(item), item])).values()];
+  return current(designs(dir));
 }
 export function addDesign(dir, secretKey, fields, now) {
-  const { name, collection } = about(dir);
-  const slug = handleFrom(fields.title);
-  if (!slug) throw new Error("The card's name needs at least one letter from a to z, or a number.");
   const before = designs(dir);
-  const version = String(before.filter((item) => slugOf(item) === slug).length + 1);
-  const { title, description, category, criteria } = fields;
-  const definition = createDefinition(secretKey, slug, { title, description, category, issuerName: name, collection, criteria, criteriaVersion: version }, now);
+  const { slug, version, definition } = makeDesign(secretKey, before, about(dir), fields, now);
   save(paths(dir).designs, JSON.stringify([...before, definition], null, 2), 0o600);
   return { slug, version, definition };
 }
@@ -161,33 +138,13 @@ export function saveLog(dir, raw) {
   save(paths(dir).head, readIssuanceFile(raw).log.entryIds.at(-1), 0o600);
 }
 
-/**
- * Works out which cards would be given, and refuses the whole list if any line is wrong.
- * A card to one of the issuer's own Album keys is self-certified, but the format has no way to say so yet, and it would
- * look like someone else vouched for its holder. So it is refused.
- */
+/** Works out which cards would be given, and refuses the whole list if any line is wrong. */
 export function planCards(dir, slug, people, { again = false } = {}) {
   const definition = currentDesigns(dir).find((item) => slugOf(item) === slug);
   if (!definition) throw new Error('There is no card called "' + slug + '". Make it with design first.');
-  if (people.length < 1) throw new Error("Nobody to give a card to.");
   const withdrawn = new Set(withdrawnIds(dir));
-  const ownKeys = new Set(about(dir).ownKeys);
   const has = new Set(givenCards(dir).filter((card) => card.slug === slug && !withdrawn.has(card.id)).map((card) => card.holder));
-  const plan = people.map(({ holder, claim }, i) => {
-    const where = people.length > 1 ? "Line " + (i + 1) + ": " : "";
-    let key;
-    try {
-      key = readKey(holder);
-    } catch (error) {
-      throw new Error(where + error.message);
-    }
-    if (ownKeys.has(key)) throw new Error(where + "that card key is from your own Album. A card you give yourself has to say it's self-certified, and this one couldn't yet. Nothing was signed.");
-    if (!claim?.trim()) throw new Error(where + "there is nothing for the card to say.");
-    if (has.has(key) && !again) throw new Error(where + "that person already has this card. Add --again to give another.");
-    has.add(key);
-    return { holder: key, claim: claim.trim() };
-  });
-  return { definition, plan };
+  return { definition, plan: planAwards(people, has, new Set(about(dir).ownKeys), again) };
 }
 /**
  * Signs the cards, saves them, then puts every card not yet on the log onto it. If it stops half way, the cards that
@@ -195,16 +152,10 @@ export function planCards(dir, slug, people, { again = false } = {}) {
  */
 export function giveCards(dir, secretKey, { definition, plan }, now) {
   const { log } = readLog(dir);
-  if (log && now < log.headCreatedAt) throw new Error("This computer's clock is behind the last entry in the log. Put it right first.");
+  if (log && now < log.headCreatedAt) throw new Error(CLOCK_BEHIND);
   const p = paths(dir);
   const { album } = about(dir);
-  // All signed and read back before any is saved, so a line that can't be a card stops everything.
-  const signed = plan.map(({ holder, claim }) => {
-    const award = issueAward(secretKey, definition, holder, { claim }, now);
-    const read = readCard(definition, award);
-    if (!read.ok) throw new Error(read.reason);
-    return award;
-  });
+  const signed = signAwards(secretKey, definition, plan, now);
   const cards = signed.map((award, i) => {
     const file = packCard(definition, award);
     const name = slugOf(definition) + "-" + award.id.slice(0, 16);
@@ -225,16 +176,7 @@ export function missingFromLog(dir) {
 }
 function logMissing(dir, secretKey, now) {
   const missing = missingFromLog(dir);
-  let { raw } = readLog(dir);
-  for (let at = 0; at < missing.length; at += PER_ENTRY) {
-    const groups = new Map();
-    for (const card of missing.slice(at, at + PER_ENTRY)) {
-      const def = card.events.definition.id;
-      groups.set(def, [...(groups.get(def) ?? []), card.id]);
-    }
-    // Sorted, so the order says nothing about who was given what.
-    raw = extendIssuanceLog(secretKey, raw, [...groups].map(([def, awards]) => ({ def, awards: awards.sort() })), now);
-  }
+  const raw = logAwards(secretKey, readLog(dir).raw, missing.map((card) => ({ id: card.id, def: card.events.definition.id })), now);
   if (missing.length > 0) saveLog(dir, raw);
 }
 function writeWithdrawn(dir, secretKey, ids, now) {

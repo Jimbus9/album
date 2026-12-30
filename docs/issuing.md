@@ -1,6 +1,22 @@
 # Giving cards
 
-A tool for anyone who gives cards. It signs them and keeps the public log of every card given. It runs on your own computer, and the key never leaves it.
+There are two ways to give cards. Both sign them and keep the public log of every card given.
+
+- **In Album**, under Apps, then **Set up giving**. Nothing to install.
+- **With a tool on your own computer**, typed commands. The rest of this page is mostly about it.
+
+Use one or the other for the same issuer. If cards were last given somewhere else, the tool stops, and Album catches up from Nostr first.
+
+## In Album
+
+- It needs an Album started from a master set of words. You type the master once to set up. Album checks it, makes the giving words from it, and doesn't save it.
+- It has its own passcode, and locks when you leave it or Album locks.
+- Album checks Nostr before every card, and signs nothing unless most of the servers answer. That keeps two phones from starting two versions of the log.
+- **Save a giving backup** after giving. The words bring back the key, and Nostr the log and the designs of cards given, but only the backup knows who has which card.
+
+**The risk.** Album is a web page. Each time it opens online, it runs whatever the site sends. Whoever controls the site, or any other page on the same address, could copy the giving key while the section is open, and there's no way yet to move to a new key. The separate passcode protects a lost or copied phone, not against that. The tool on a computer runs only the code you downloaded, so use it for an issuer whose cards matter a lot.
+
+## The tool on a computer
 
 You need [Node.js](https://nodejs.org) 22 or later and a copy of this code. Run `npm install` once.
 

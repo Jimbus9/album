@@ -55,6 +55,7 @@ textarea.input{min-height:96px;resize:vertical;font-family:var(--mono);font-size
 .facts .k{font-size:13px;color:var(--soft)}
 .facts .v{font-size:15px;line-height:1.45}
 nav.tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--rule);background:var(--paper);padding:8px 8px calc(14px + env(safe-area-inset-bottom))}
+nav.tabs.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 nav.tabs button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:48px;justify-content:center;background:none;border:none;color:var(--soft);font-size:12px;cursor:pointer}
 nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:600}
 .notice{padding:12px 14px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:14px;line-height:1.4}

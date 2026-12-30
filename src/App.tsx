@@ -3,19 +3,21 @@ import { emptyHolder, type HolderState } from "./engine/schema";
 import { packCard } from "./engine/protocol";
 import { acceptCard, decks, importFile, removeCard, untrustIssuer, viewCards, type CardView, type ImportOutcome } from "./engine/holder";
 import { revokePlug } from "./engine/plug";
-import { NoStorage, askToKeepStorage, loadStored, saveEnvelope } from "./store";
+import { NoStorage, askToKeepStorage, loadGiving, loadStored, saveEnvelope } from "./store";
 import { withExampleCards } from "./examples";
 import { fetchCopy } from "./relays";
 import { LINK_MARK, cardLink, unwrapInput } from "./links";
 import { CardFace, Icon, formatDate, issuerColour, npub, shortNpub } from "./ui";
 import { addPasskey, deriveKey, lockVault, makeBackup, makeKey, passcodeOpens, readBackup, recoverKeysFor, removePasskey, unlockWithPasskey, type Stored, type Unlocked, type Vault } from "./vault";
+import { GiveScreen } from "./give";
+import { Scanner, canScan } from "./scan";
 import { LockedScreen, NoScreenshotsNote, SetupScreen } from "./setup";
 import { makePasskey, passkeysPossible, usePasskey } from "./passkey";
 import { ASK_MARK, allow, alreadyAllowed, answerAddress, answerFor, declined, parseAsk, type ParsedAsk } from "./bridge";
 import type { PlugCard } from "./engine/plug";
 import { PROVE_MARK, checkCode, makeProof, parseRequest, proofLink, proofText, type ProveRequest } from "./prove";
 
-type Screen = { name: "album" } | { name: "card"; id: string } | { name: "add" } | { name: "check" } | { name: "apps" };
+type Screen = { name: "album" } | { name: "card"; id: string } | { name: "add" } | { name: "check" } | { name: "apps" } | { name: "give" };
 type Phase = { kind: "loading" } | { kind: "error" } | { kind: "setup"; carry: HolderState } | { kind: "locked"; envelope: Stored } | { kind: "open" };
 const nowIso = () => new Date().toISOString();
 /** Album locks itself when it has been out of sight this long. */
@@ -27,6 +29,8 @@ export default function App() {
   const [noStorage, setNoStorage] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "album" });
   const [notice, setNotice] = useState<string | null>(null);
+  /** Whether this phone has a Give section, so its tab shows. */
+  const [gives, setGives] = useState(false);
   const pendingLink = useRef<string | null>(null);
   const [ask, setAsk] = useState<ParsedAsk | null>(null);
   const [prove, setProve] = useState<ProveRequest | "bad" | null>(null);
@@ -62,6 +66,7 @@ export default function App() {
           setPhase({ kind: "setup", carry: emptyHolder });
         } else setPhase({ kind: "error" });
       });
+    loadGiving().then((box) => setGives(box !== null), () => setGives(true));
     askToKeepStorage();
     const onPop = (event: PopStateEvent) => setScreen((event.state as Screen | null) ?? { name: "album" });
     window.addEventListener("popstate", onPop);
@@ -314,8 +319,8 @@ export default function App() {
       </main>
     );
 
-  const tab = screen.name === "add" ? "add" : screen.name === "apps" ? "apps" : "album";
-  const showTabs = screen.name === "album" || screen.name === "add" || screen.name === "apps";
+  const tab = screen.name === "add" ? "add" : screen.name === "apps" ? "apps" : screen.name === "give" ? "give" : "album";
+  const showTabs = screen.name === "album" || screen.name === "add" || screen.name === "apps" || (screen.name === "give" && gives);
   const vault = unlocked.vault;
   return (
     <main className="app">
@@ -329,12 +334,16 @@ export default function App() {
       {screen.name === "card" && <CardScreen views={views} id={screen.id} back={back} checkIssuer={checkIssuer} state={state} update={update} setNotice={setNotice} />}
       {screen.name === "add" && <AddScreen state={state} receive={receive} makeCardKey={makeCardKey} setNotice={setNotice} />}
       {screen.name === "check" && <CheckScreen state={state} views={views} back={back} update={update} go={go} setNotice={setNotice} />}
+      {screen.name === "give" && (
+        <GiveScreen vault={vault} noStorage={noStorage} isAlbumPasscode={(passcode) => passcodeOpens(unlocked, passcode)} onSetUp={setGives} back={() => go({ name: "apps" }, true)} />
+      )}
       {screen.name === "apps" && (
         <AppsScreen
           state={state}
           views={views}
           update={update}
           setNotice={setNotice}
+          openGive={gives ? null : () => go({ name: "give" })}
           vault={vault}
           setVault={setVault}
           lock={noStorage ? null : lock}
@@ -367,13 +376,18 @@ export default function App() {
         />
       )}
       {showTabs && (
-        <nav className="tabs" aria-label="Main">
+        <nav className={gives ? "tabs four" : "tabs"} aria-label="Main">
           <button type="button" aria-current={tab === "album" ? "page" : undefined} onClick={() => go({ name: "album" }, true)}>
             {Icon.album()}Album
           </button>
           <button type="button" aria-current={tab === "add" ? "page" : undefined} onClick={() => go({ name: "add" }, true)}>
             {Icon.plus(24)}Add
           </button>
+          {gives && (
+            <button type="button" aria-current={tab === "give" ? "page" : undefined} onClick={() => go({ name: "give" }, true)}>
+              {Icon.give()}Give
+            </button>
+          )}
           <button type="button" aria-current={tab === "apps" ? "page" : undefined} onClick={() => go({ name: "apps" }, true)}>
             {Icon.apps()}Apps
           </button>
@@ -613,67 +627,12 @@ function CardScreen({ views, id, back, checkIssuer, state, update, setNotice }: 
   );
 }
 
-type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-type DetectorClass = { new (options: { formats: string[] }): Detector };
-function detectorClass(): DetectorClass | null {
-  return (window as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector ?? null;
-}
-
-function Scanner({ onRead, onClose }: { onRead: (text: string) => void; onClose: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let timer = 0;
-    let stopped = false;
-    const Detector = detectorClass();
-    if (!Detector) return;
-    const detector = new Detector({ formats: ["qr_code"] });
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
-      .then((media) => {
-        if (stopped) return media.getTracks().forEach((track) => track.stop());
-        stream = media;
-        if (video.current) {
-          video.current.srcObject = media;
-          video.current.play().catch(() => undefined);
-        }
-        const look = async () => {
-          if (stopped || !video.current) return;
-          try {
-            const found = await detector.detect(video.current);
-            if (found[0]?.rawValue) return onRead(found[0].rawValue);
-          } catch {
-            /* Not ready yet; try again. */
-          }
-          timer = window.setTimeout(look, 300);
-        };
-        look();
-      })
-      .catch(() => setProblem("Album couldn't use the camera. Check the camera permission for this site."));
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [onRead]);
-  return (
-    <div className="stack">
-      {problem ? <p className="small">{problem}</p> : <video ref={video} className="scan" muted playsInline aria-label="Camera view for scanning" />}
-      <button type="button" className="btn second" onClick={onClose}>
-        Stop scanning
-      </button>
-    </div>
-  );
-}
-
 function AddScreen({ state, receive, makeCardKey, setNotice }: { state: HolderState; receive: (raw: string) => string | null; makeCardKey: (label: string) => boolean; setNotice: (text: string) => void }) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [keyLabel, setKeyLabel] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const canScan = detectorClass() !== null && !!navigator.mediaDevices?.getUserMedia;
   const tryAdd = (raw: string) => {
     const reason = receive(raw);
     setProblem(reason);
@@ -714,7 +673,7 @@ function AddScreen({ state, receive, makeCardKey, setNotice }: { state: HolderSt
         <Scanner onRead={onRead} onClose={() => setScanning(false)} />
       ) : (
         <div className="stack">
-          {canScan && (
+          {canScan() && (
             <button type="button" className="btn big" onClick={() => setScanning(true)}>
               {Icon.qr()}Scan a QR code
             </button>
@@ -865,9 +824,9 @@ function WaitingCard({ view, state, update, go, setNotice }: { view: CardView; s
   );
 }
 
-function AppsScreen({ state, views, update, setNotice, vault, setVault, lock, checkPasscode, passkeyOn, passkeyPossible, turnOnPasskey, turnOffPasskey, checkPasskey }: {
+function AppsScreen({ state, views, update, setNotice, openGive, vault, setVault, lock, checkPasscode, passkeyOn, passkeyPossible, turnOnPasskey, turnOffPasskey, checkPasskey }: {
   state: HolderState; views: CardView[]; update: Update; setNotice: (text: string) => void;
-  vault: Vault; setVault: (vault: Vault) => void; lock: (() => void) | null; checkPasscode: (passcode: string) => Promise<boolean>;
+  openGive: (() => void) | null; vault: Vault; setVault: (vault: Vault) => void; lock: (() => void) | null; checkPasscode: (passcode: string) => Promise<boolean>;
   passkeyOn: boolean; passkeyPossible: boolean; turnOnPasskey: () => Promise<string | null>; turnOffPasskey: () => void; checkPasskey: () => Promise<boolean>;
 }) {
   const [passkeyProblem, setPasskeyProblem] = useState<string | null>(null);
@@ -982,10 +941,10 @@ function AppsScreen({ state, views, update, setNotice, vault, setVault, lock, ch
 
       <section className="panel">
         <h2 className="h3">Your recovery words</h2>
-        <p className="small" style={{ color: "#3E424A" }}>Every card key comes from your 12 words. With them, a new phone gets every key back. Without them, a lost phone means cards you can never prove again.</p>
+        <p className="small" style={{ color: "#3E424A" }}>{vault.fromMaster ? "The 12 master words on your paper bring everything back. They aren't on this phone. This Album runs on 12 words of its own, made from them." : "Every card key comes from your 12 words. With them, a new phone gets every key back. Without them, a lost phone means cards you can never prove again."}</p>
         {showWords === "no" && (
           <button type="button" className="btn second" onClick={() => setShowWords("ask")}>
-            Show my recovery words
+            {vault.fromMaster ? "Show this Album's own words" : "Show my recovery words"}
           </button>
         )}
         {showWords === "ask" && passkeyOn && (
@@ -1060,11 +1019,21 @@ function AppsScreen({ state, views, update, setNotice, vault, setVault, lock, ch
         )}
       </section>
 
+      {openGive && (
+        <section className="panel">
+          <h2 className="h3">Give cards to other people</h2>
+          <p className="small" style={{ color: "#3E424A" }}>Sign cards in your own name, or a name you choose. It's a separate section, with its own key and passcode. You don't need it to collect cards.</p>
+          <button type="button" className="btn second" onClick={openGive}>
+            Set up giving
+          </button>
+        </section>
+      )}
+
       <a className="btn second" href="./check.html" style={{ textDecoration: "none" }}>
         Check someone else's card
       </a>
 
-      <p className="tiny soft">Album keeps everything on this phone, locked. It contacts other servers only when you tap Check with the issuer. It locks itself after five minutes out of sight. Early build, not yet reviewed.</p>
+      <p className="tiny soft">Album keeps everything on this phone, locked. It contacts other servers only when you tap Check with the issuer, or when you give a card. It locks itself after five minutes out of sight. Early build, not yet reviewed.</p>
       {state.cards.length === 0 && state.keys.length === 0 ? null : <ResetAlbum update={update} />}
     </div>
   );
