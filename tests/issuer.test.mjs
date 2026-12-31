@@ -86,7 +86,8 @@ test("nothing private reaches the public folder", async (t) => {
       if (!(secret === "<Issuer>" && file.endsWith(".json"))) assert.ok(!text.includes(secret), file + " holds " + secret);
   }
   assert.ok(!readFileSync(p.key, "utf8").includes("leader"));
-  assert.equal(statSync(p.key).mode & 0o077, 0);
+  // Windows has no such permissions: there the folder is as private as the user's own files.
+  if (process.platform !== "win32") assert.equal(statSync(p.key).mode & 0o077, 0);
   await assert.rejects(desk.unlock(dir, "wrong-passcode"), /passcode/);
 });
 

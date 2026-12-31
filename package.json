@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "engine": "tsc -p tsconfig.test.json && echo {\\\"type\\\":\\\"commonjs\\\"} > .test-build/package.json",
+    "engine": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('.test-build/package.json',JSON.stringify({type:'commonjs'}))\"",
     "publish:cloudflare": "npm run build && npx --yes wrangler@4 deploy",
     "publish:nostr": "npm run build && nsyte deploy ./dist --sync",
     "issue": "npm run --silent engine && node issuer/issue.mjs",
