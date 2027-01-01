@@ -2,5 +2,9 @@
 {
   "name": "album",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  // Only at Album's own address, so there is one Cloudflare address and not two separate Albums.
+  "routes": [{ "pattern": "cardalbum.app", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
 }

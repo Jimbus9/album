@@ -5,7 +5,7 @@ Album is a folder of plain files (`dist/`), so any web host can serve it. It has
 | Home | Published by |
 |---|---|
 | GitHub Pages, `https://jimbus9.github.io/album/` | Every push to `main`, after the tests pass |
-| Cloudflare | `npm run publish:cloudflare`, from the owner's computer |
+| Cloudflare, `https://cardalbum.app` | `npm run publish:cloudflare`, from the owner's computer |
 | Nostr, as an nsite ([NIP-5A](https://github.com/nostr-protocol/nips/blob/master/5A.md)) | `npm run publish:nostr`, from the owner's computer |
 
 The last two never pass through GitHub, so they still work without it. Both commands build Album afresh first.
