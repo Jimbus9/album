@@ -15,7 +15,7 @@ const { finishStamp, inBlock, requestStamp } = require("../.test-build/ots.js");
 const { albumWords } = require("../.test-build/master.js");
 const { addStamp } = require("../.test-build/engine/issuance.js");
 
-const ALBUM = "https://jimbus9.github.io/album/";
+const ALBUM = "https://cardalbum.app/";
 const HELP = `Give cards, and keep the public log of every card given.
 
   npm run issue -- start    <folder>    set up, from your master set of 12 words

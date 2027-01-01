@@ -4,11 +4,13 @@ Album is a folder of plain files (`dist/`), so any web host can serve it. It has
 
 | Home | Published by |
 |---|---|
-| GitHub Pages, `https://jimbus9.github.io/album/` | Every push to `main`, after the tests pass |
-| Cloudflare, `https://cardalbum.app` | `npm run publish:cloudflare`, from the owner's computer |
+| **`https://cardalbum.app`**, the main address, on Cloudflare | `npm run publish:cloudflare`, from the owner's computer |
+| A spare on GitHub Pages, `https://jimbus9.github.io/album/` | Every push to `main`, after the tests pass |
 | Nostr, as an nsite ([NIP-5A](https://github.com/nostr-protocol/nips/blob/master/5A.md)) | `npm run publish:nostr`, from the owner's computer |
 
-The last two never pass through GitHub, so they still work without it. Both commands build Album afresh first.
+The domain is Album's own, so if Cloudflare ever drops it the same address can point at another host, and nobody's Album moves.
+
+The Cloudflare and Nostr copies never pass through GitHub, so they still work without it. Both commands build Album afresh first.
 
 ## Setting up, once
 

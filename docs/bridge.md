@@ -2,7 +2,7 @@
 
 Version 1. Any app on the web can use it: Grimoire OS, The Kop Fund's site, anything else. No server is involved. The request and the answer both travel in the part of a web address after `#`, which browsers never send to a website.
 
-The ready-made helper is [`client/album-ask.mjs`](../client/album-ask.mjs) (also served at `https://jimbus9.github.io/album/album-ask.mjs`). Copy it into your app; it has no dependencies.
+The ready-made helper is [`client/album-ask.mjs`](../client/album-ask.mjs) (also served at `https://cardalbum.app/album-ask.mjs`). Copy it into your app; it has no dependencies.
 
 ## What an app gets, and what it never gets
 
@@ -29,7 +29,7 @@ An app never gets the person's card keys, their recovery words, what a card clai
 Send the person to:
 
 ```
-https://jimbus9.github.io/album/#ask=<request>
+https://cardalbum.app/#ask=<request>
 ```
 
 where `<request>` is this JSON, UTF-8, in base64url without padding:

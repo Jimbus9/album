@@ -25,7 +25,7 @@ The checker sees the card, what it says, who issued it, and the card key it was 
 
 ## How it runs
 
-- The checker opens `https://jimbus9.github.io/album/check.html` (no Album, no account) and makes a request. It shows a QR code and a link with `#prove=` and the request (version 1: `{ v, challenge, audience, slug? }`), plus a four-character check code.
+- The checker opens `https://cardalbum.app/check.html` (no Album, no account) and makes a request. It shows a QR code and a link with `#prove=` and the request (version 1: `{ v, challenge, audience, slug? }`), plus a four-character check code.
 - The holder scans or opens it. Their Album shows who is asking and the same check code, and which card to prove. On their yes it makes the proof.
 - The holder sends it back: a link to the check page with `#proof=`, or text starting `ALBUM-PROOF:`. The checker opens the link or pastes the text.
 - Challenges wait in the checker's browser for 15 minutes. The proof goes through no server.

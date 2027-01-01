@@ -6,7 +6,7 @@
 //   const answer = readAlbumAnswer();                           // on the page Album sends them back to
 //   if (answer?.ok) answer.cards.forEach(...)
 
-export const ALBUM_URL = "https://jimbus9.github.io/album/";
+export const ALBUM_URL = "https://cardalbum.app/";
 const ANSWER_MARK = "#album-answer=";
 const STATE_KEY = "album-ask-state";
 
