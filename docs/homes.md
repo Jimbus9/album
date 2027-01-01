@@ -8,7 +8,7 @@ Album is a folder of plain files (`dist/`), so any web host can serve it. It has
 | A spare on GitHub Pages, `https://jimbus9.github.io/album/` | Every push to `main`, after the tests pass |
 | Nostr, as an nsite ([NIP-5A](https://github.com/nostr-protocol/nips/blob/master/5A.md)) | `npm run publish:nostr`, from the owner's computer |
 
-The domain is Album's own, so if Cloudflare ever drops it the same address can point at another host, and nobody's Album moves.
+The domain is Album's own, so the same address can point at another host and nobody's Album moves. Cloudflare is also where the domain is registered, so losing that whole account would take the address too. The other homes are for that.
 
 The Cloudflare and Nostr copies never pass through GitHub, so they still work without it. Both commands build Album afresh first.
 
